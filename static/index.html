@@ -3,176 +3,363 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CCTV Traffic Density — Đếm xe & Đo mật độ ROI</title>
+  <title>CCTV Traffic Density — Operations Console</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <header class="topbar">
+  <a class="skip-link" href="#main-workspace">Chuyển đến không gian làm việc</a>
+
+  <header class="topbar" role="banner">
     <div class="brand">
-      <div class="brand-dot"></div>
-      <div>
-        <h1>CCTV Traffic Density</h1>
-        <p>Chọn vùng đo mật độ xe (ROI) → Nhận diện 5 loại phương tiện → Xuất video MP4 đã embed</p>
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-title-row">
+          <h1>CCTV Traffic Density</h1>
+          <span class="env-tag">OPS CONSOLE</span>
+        </div>
+        <p>Khoanh vùng ROI · Nhận diện 5 loại phương tiện · Embed mật độ lên MP4</p>
       </div>
     </div>
-    <div id="health-pill" class="pill pill-muted">Đang kiểm tra hệ thống...</div>
+
+    <nav class="stepper" aria-label="Tiến trình 3 bước">
+      <div id="step-1" class="step-chip active">
+        <span class="step-num">1</span>
+        <span>Nguồn video</span>
+      </div>
+      <span class="step-sep" aria-hidden="true"></span>
+      <div id="step-2" class="step-chip">
+        <span class="step-num">2</span>
+        <span>Vùng ROI</span>
+      </div>
+      <span class="step-sep" aria-hidden="true"></span>
+      <div id="step-3" class="step-chip">
+        <span class="step-num">3</span>
+        <span>Video output</span>
+      </div>
+    </nav>
+
+    <div class="topbar-right">
+      <div id="health-pill" class="pill pill-muted" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="health-text">Đang kiểm tra thiết bị...</span>
+      </div>
+    </div>
   </header>
 
-  <main class="container">
-    <div id="error-banner" class="alert" hidden></div>
+  <main id="main-workspace" class="container">
+    <div id="error-banner" class="alert" role="alert" hidden>
+      <svg class="alert-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span id="error-text"></span>
+      <button id="error-close" class="icon-btn" type="button" aria-label="Đóng thông báo lỗi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
 
-    <div class="grid-main">
-      <!-- LEFT COLUMN: Step 1 + Step 2 -->
-      <section class="panel">
-        <div class="step-header">
-          <span class="step-badge">1</span>
-          <h2>Chọn hoặc tải video đầu vào</h2>
-        </div>
+    <div class="workspace-grid">
+      <!-- LEFT DECK: Source & ROI Calibration -->
+      <section class="deck" aria-label="Cấu hình nguồn video và vùng đo ROI">
+        <!-- Card 1: Video Source -->
+        <article class="card">
+          <div class="card-head">
+            <div class="card-title-group">
+              <span class="card-index">01</span>
+              <div>
+                <h2>Nguồn video đầu vào</h2>
+                <p class="card-sub">Chọn footage từ Demo_Data (chỉ đọc) hoặc kéo-thả video mới</p>
+              </div>
+            </div>
+            <label id="dropzone-trigger" class="btn btn-secondary btn-sm">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <span>Tải video lên</span>
+              <input id="video-upload" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" hidden />
+            </label>
+          </div>
 
-        <div class="video-controls">
-          <select id="video-select" aria-label="Chọn video"></select>
-          <label class="btn btn-secondary upload-btn">
-            Tải video lên
-            <input id="video-upload" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" hidden />
-          </label>
-        </div>
-        <progress id="upload-progress" max="100" value="0" hidden></progress>
-        <div id="video-meta" class="meta-line">Chưa chọn video.</div>
+          <div id="upload-dropzone" class="source-bar">
+            <div class="select-wrap">
+              <svg class="select-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+              </svg>
+              <select id="video-select" aria-label="Chọn video đầu vào"></select>
+            </div>
+            <div class="drop-hint">hoặc kéo thả file <code>.mp4 / .mov / .mkv</code> vào đây</div>
+          </div>
 
-        <div class="divider"></div>
+          <progress id="upload-progress" max="100" value="0" hidden></progress>
 
-        <div class="step-header">
-          <span class="step-badge">2</span>
-          <h2>Vẽ vùng đo mật độ xe (ROI)</h2>
-        </div>
+          <div id="video-meta" class="telemetry-strip" aria-live="polite">
+            <span class="meta-placeholder">Chưa chọn video.</span>
+          </div>
+        </article>
 
-        <div class="canvas-wrap">
-          <canvas id="roi-canvas" width="960" height="540"></canvas>
-        </div>
+        <!-- Card 2: ROI Calibration & Processing -->
+        <article class="card">
+          <div class="card-head">
+            <div class="card-title-group">
+              <span class="card-index">02</span>
+              <div>
+                <h2>Khoanh vùng đo mật độ (ROI)</h2>
+                <p class="card-sub">Click để đặt đỉnh đa giác · Giữ &amp; kéo đỉnh để ôm sát mặt đường</p>
+              </div>
+            </div>
+            <div class="coord-readout" id="cursor-coords" aria-hidden="true">X: — · Y: —</div>
+          </div>
 
-        <div class="frame-scrub">
-          <label for="frame-second">Khung hình tham chiếu: <strong id="frame-second-val">0.0s</strong></label>
-          <input id="frame-second" type="range" min="0" max="60" step="0.5" value="0" />
-        </div>
+          <div class="viewport-frame">
+            <canvas id="roi-canvas" width="960" height="540" aria-label="Khung hình video để vẽ vùng đa giác ROI"></canvas>
+            <div class="viewport-badge" id="roi-vertex-badge">0 đỉnh</div>
+          </div>
 
-        <div class="roi-toolbar">
-          <button id="btn-roi-undo" class="btn btn-secondary" type="button">Hoàn tác đỉnh</button>
-          <button id="btn-roi-clear" class="btn btn-secondary" type="button">Xóa vùng</button>
-          <button id="btn-roi-full" class="btn btn-secondary" type="button">Toàn khung hình</button>
-          <span id="roi-hint" class="hint">Click lên ảnh để thêm đỉnh (≥ 3 đỉnh). Giữ & kéo đỉnh để chỉnh.</span>
-        </div>
+          <div class="scrubber-bar">
+            <button id="btn-scrub-back" class="icon-btn" type="button" title="Lùi 5 giây" aria-label="Lùi khung hình 5 giây">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>
+              </svg>
+            </button>
+            <div class="scrubber-mid">
+              <div class="scrubber-labels">
+                <label for="frame-second">Khung hình tham chiếu</label>
+                <strong id="frame-second-val" class="mono">00:00.0</strong>
+              </div>
+              <input id="frame-second" type="range" min="0" max="60" step="0.5" value="0" />
+            </div>
+            <button id="btn-scrub-fwd" class="icon-btn" type="button" title="Tiến 5 giây" aria-label="Tiến khung hình 5 giây">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
+              </svg>
+            </button>
+          </div>
 
-        <div class="options-grid">
-          <label>
-            Bắt đầu (giây)
-            <input id="opt-start" type="number" min="0" step="1" value="0" />
-          </label>
-          <label>
-            Thời lượng (giây, trống = hết video)
-            <input id="opt-duration" type="number" min="1" step="1" placeholder="Toàn bộ video" value="15" />
-          </label>
-          <label>
-            Tần suất lấy mẫu
-            <select id="opt-fps">
-              <option value="">FPS gốc (mượt nhất)</option>
-              <option value="10">10 FPS (nhanh vừa)</option>
-              <option value="5">5 FPS (rất nhanh)</option>
-            </select>
-          </label>
-          <label>
-            Độ phân giải output
-            <select id="opt-width">
-              <option value="960" selected>960px (HD gọn)</option>
-              <option value="1280">1280px (720p)</option>
-              <option value="640">640px (nhẹ nhất)</option>
-            </select>
-          </label>
-          <label>
-            Ngưỡng tin cậy (Conf)
-            <input id="opt-conf" type="number" min="0.1" max="0.9" step="0.05" value="0.25" />
-          </label>
-          <label>
-            Thiết bị xử lý
-            <select id="opt-device">
-              <option value="auto" selected>Tự động (GPU nếu có)</option>
-              <option value="cuda">CUDA GPU</option>
-              <option value="cpu">CPU</option>
-            </select>
-          </label>
-        </div>
+          <div class="roi-toolbar">
+            <button id="btn-roi-undo" class="btn btn-ghost btn-sm" type="button" title="Phím tắt: Ctrl+Z">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+              </svg>
+              <span>Hoàn tác</span>
+            </button>
+            <button id="btn-roi-clear" class="btn btn-ghost btn-sm" type="button" title="Phím tắt: Delete">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>
+              </svg>
+              <span>Xóa vùng</span>
+            </button>
+            <button id="btn-roi-preset" class="btn btn-ghost btn-sm" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="5 19 19 19 16 7 8 7"/>
+              </svg>
+              <span>Mẫu làn đường</span>
+            </button>
+            <button id="btn-roi-full" class="btn btn-ghost btn-sm" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+              </svg>
+              <span>Toàn khung</span>
+            </button>
+            <span id="roi-hint" class="roi-hint-text">Cần tối thiểu 3 đỉnh.</span>
+          </div>
 
-        <label class="checkbox-row">
-          <input id="opt-outside" type="checkbox" checked />
-          <span>Hiển thị khung mờ cho xe ngoài vùng ROI (xe trong ROI luôn nổi bật)</span>
-        </label>
+          <details class="config-drawer" open>
+            <summary class="config-summary">
+              <span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                Tham số xử lý &amp; xuất video
+              </span>
+              <span id="config-summary-pill" class="mono summary-pill">0s · 15s · FPS gốc · 960px</span>
+            </summary>
 
-        <div class="action-row">
-          <button id="btn-run" class="btn btn-primary" type="button" disabled>
-            Bắt đầu đo mật độ & Embed Video
-          </button>
-          <button id="btn-cancel" class="btn btn-danger" type="button" disabled>
-            Hủy xử lý
-          </button>
-        </div>
+            <div class="options-grid">
+              <label class="field">
+                <span>Bắt đầu (giây)</span>
+                <input id="opt-start" type="number" inputmode="numeric" min="0" step="1" value="0" />
+              </label>
+              <label class="field">
+                <span>Thời lượng (trống = hết)</span>
+                <input id="opt-duration" type="number" inputmode="numeric" min="1" step="1" placeholder="Toàn bộ video" value="15" />
+              </label>
+              <label class="field">
+                <span>Tần suất lấy mẫu</span>
+                <select id="opt-fps">
+                  <option value="">FPS gốc (mượt nhất)</option>
+                  <option value="10">10 FPS (cân bằng)</option>
+                  <option value="5">5 FPS (nhanh nhất)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Độ phân giải output</span>
+                <select id="opt-width">
+                  <option value="960" selected>960px (HD gọn)</option>
+                  <option value="1280">1280px (720p)</option>
+                  <option value="640">640px (nhẹ nhất)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Ngưỡng tin cậy (Conf)</span>
+                <input id="opt-conf" type="number" inputmode="decimal" min="0.1" max="0.9" step="0.05" value="0.25" />
+              </label>
+              <label class="field">
+                <span>Thiết bị xử lý</span>
+                <select id="opt-device">
+                  <option value="auto" selected>Tự động (GPU nếu có)</option>
+                  <option value="cuda">CUDA GPU</option>
+                  <option value="cpu">CPU</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="toggle-row">
+              <input id="opt-outside" type="checkbox" checked />
+              <span>Hiển thị khung mờ cho xe ngoài vùng ROI (xe trong ROI luôn nổi bật kèm Track ID)</span>
+            </label>
+          </details>
+
+          <div class="action-bar">
+            <button id="btn-run" class="btn btn-primary btn-lg" type="button" disabled>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"/>
+              </svg>
+              <span>Bắt đầu đo mật độ &amp; Embed Video</span>
+            </button>
+            <button id="btn-cancel" class="btn btn-danger btn-lg" type="button" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="1"/>
+              </svg>
+              <span>Hủy</span>
+            </button>
+          </div>
+        </article>
       </section>
 
-      <!-- RIGHT COLUMN: Step 3 Result & Stats -->
-      <section class="panel">
-        <div class="step-header">
-          <span class="step-badge">3</span>
-          <h2>Kết quả video đã Embed & Thống kê</h2>
-        </div>
-
-        <div id="job-progress-box" class="progress-box" hidden>
-          <div class="progress-top">
-            <span id="job-status-text">Đang khởi tạo...</span>
-            <strong id="job-percent-text">0%</strong>
-          </div>
-          <progress id="job-progress" max="100" value="0"></progress>
-          <div id="live-stats" class="live-stats"></div>
-        </div>
-
-        <div id="result-empty" class="empty-state">
-          Chọn video, vẽ vùng ROI (tối thiểu 3 đỉnh) ở bên trái rồi nhấn <strong>Bắt đầu đo mật độ & Embed Video</strong> để tạo video output.
-        </div>
-
-        <div id="result-area" hidden>
-          <video id="result-video" controls playsinline preload="metadata"></video>
-
-          <div class="result-actions">
-            <a id="btn-download-mp4" class="btn btn-primary" href="#" download>Tải video MP4</a>
-            <a id="btn-download-json" class="btn btn-secondary" href="#" download>Tải thống kê JSON</a>
-          </div>
-
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <span>Mật độ ROI trung bình</span>
-              <strong id="kpi-mean-occ">0%</strong>
+      <!-- RIGHT DECK: Live Telemetry, Embedded Monitor, Analytics & History -->
+      <section class="deck" aria-label="Kết quả video đã embed và thống kê mật độ">
+        <article class="card">
+          <div class="card-head">
+            <div class="card-title-group">
+              <span class="card-index">03</span>
+              <div>
+                <h2>Màn hình kết quả &amp; Thống kê</h2>
+                <p id="result-subtitle" class="card-sub">Video MP4 đã embed vùng ROI, bbox 5 loại xe và HUD đếm realtime</p>
+              </div>
             </div>
-            <div class="kpi-card">
-              <span>Mật độ ROI cao nhất</span>
-              <strong id="kpi-peak-occ">0%</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Tổng lượt xe qua ROI</span>
-              <strong id="kpi-unique-total">0</strong>
-            </div>
-            <div class="kpi-card">
-              <span>Đông nhất cùng lúc</span>
-              <strong id="kpi-peak-in">0</strong>
+            <div id="result-actions-top" class="header-actions" hidden>
+              <a id="btn-download-mp4" class="btn btn-primary btn-sm" href="#" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Tải MP4</span>
+              </a>
+              <a id="btn-download-json" class="btn btn-secondary btn-sm" href="#" download>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <span>JSON</span>
+              </a>
             </div>
           </div>
 
-          <h3 class="sub-title">Phân loại lượt xe đã đi qua vùng ROI</h3>
-          <div id="class-breakdown" class="class-grid"></div>
+          <!-- Live Progress Panel -->
+          <div id="job-progress-box" class="live-console" role="status" aria-live="polite" hidden>
+            <div class="live-head">
+              <div class="live-indicator">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span id="job-status-text">Đang khởi tạo pipeline...</span>
+              </div>
+              <strong id="job-percent-text" class="mono accent-text">0.0%</strong>
+            </div>
+            <progress id="job-progress" max="100" value="0"></progress>
+            <div id="live-stats" class="live-metrics-grid"></div>
+          </div>
 
-          <h3 class="sub-title">Diễn biến mật độ ROI theo thời gian (%)</h3>
-          <canvas id="density-chart" width="600" height="150"></canvas>
-        </div>
+          <!-- Empty State -->
+          <div id="result-empty" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/>
+              </svg>
+            </div>
+            <h3>Chưa có video output đang hiển thị</h3>
+            <p>Chọn video nguồn, khoanh vùng ROI ít nhất 3 đỉnh ở bảng bên trái rồi nhấn <strong>Bắt đầu đo mật độ &amp; Embed Video</strong>.</p>
+          </div>
 
-        <div class="divider"></div>
-        <h3 class="sub-title">Lịch sử video đã xử lý</h3>
-        <ul id="history-list" class="history-list"></ul>
+          <!-- Completed Result Area -->
+          <div id="result-area" hidden>
+            <div class="monitor-shell">
+              <video id="result-video" controls playsinline preload="metadata"></video>
+              <div id="run-meta-bar" class="run-meta-bar"></div>
+            </div>
+
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span>Mật độ ROI TB</span>
+                </div>
+                <div class="kpi-val-row">
+                  <strong id="kpi-mean-occ" class="mono">0.0%</strong>
+                  <span id="kpi-severity-badge" class="severity-badge">—</span>
+                </div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span>Mật độ cao nhất</span>
+                </div>
+                <strong id="kpi-peak-occ" class="mono">0.0%</strong>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span>Tổng lượt qua ROI</span>
+                </div>
+                <strong id="kpi-unique-total" class="mono accent-text">0</strong>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-head">
+                  <span>Đông nhất cùng lúc</span>
+                </div>
+                <strong id="kpi-peak-in" class="mono">0</strong>
+              </div>
+            </div>
+
+            <div class="section-header">
+              <h3>Phân bổ 5 loại phương tiện qua vùng ROI</h3>
+              <span class="section-note">Theo Track ID duy nhất</span>
+            </div>
+            <div id="class-breakdown" class="class-grid"></div>
+
+            <div class="section-header">
+              <h3>Biểu đồ mật độ ROI theo thời gian</h3>
+              <span class="section-note">Di chuột để xem chi tiết · Click để tua video tới giây đó</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="density-chart" width="640" height="170" aria-label="Biểu đồ diễn biến mật độ chiếm dụng vùng ROI theo thời gian"></canvas>
+              <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 4: Run History -->
+        <article class="card">
+          <div class="card-head compact">
+            <div class="card-title-group">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+              </svg>
+              <h2>Lịch sử xử lý gần đây</h2>
+            </div>
+            <span id="history-count" class="mono count-chip">0</span>
+          </div>
+          <ul id="history-list" class="history-list" aria-label="Danh sách các video đã xử lý"></ul>
+        </article>
       </section>
     </div>
   </main>
