@@ -4,13 +4,15 @@
 
 **Chọn/Upload Video → Khoanh vùng đo mật độ (ROI) → Nhận diện & Theo dõi 5 loại xe (YOLOv8m + ByteTrack) → Xuất video MP4 đã embed kết quả**
 
-## Demo sản phẩm
+## Demo sản phẩm (Web UI mới — OLED Operations Console)
 
-[![Demo CCTV Traffic Density (tạo bằng Vimolabs)](docs/demo.gif)](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)
+![Demo thao tác trọn quy trình trên Web UI mới: chọn video → vẽ 5 đỉnh ROI → xử lý GPU → xem video embed & biểu đồ tương tác](docs/demo.gif)
 
-> Xem bản video MP4 đầy đủ có giọng đọc tiếng Việt & phụ đề trên Vimolabs: **[Xem video demo HD (0:51) →](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)**
+> Xem thêm video giới thiệu có giọng đọc tiếng Việt & phụ đề trên Vimolabs: **[Xem video giới thiệu HD (0:51) →](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)**
 
-### Khung hình output thực tế (ROI 5 đỉnh tùy chỉnh + 5 loại phương tiện + HUD mật độ)
+### Giao diện vận hành (OLED Operations Console) & Khung hình output thực tế
+
+![Giao diện Web UI OLED Operations Console của CCTV Traffic Density](docs/ui_console.png)
 
 ![Khung hình output thực tế với vùng ROI 5 đỉnh ôm sát làn đường, bounding box 5 màu và bảng HUD mật độ](docs/preview.jpg)
 
