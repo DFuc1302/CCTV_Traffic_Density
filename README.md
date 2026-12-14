@@ -4,6 +4,18 @@
 
 **Chọn/Upload Video → Khoanh vùng đo mật độ (ROI) → Nhận diện & Theo dõi 5 loại xe (YOLOv8m + ByteTrack) → Xuất video MP4 đã embed kết quả**
 
+## Demo sản phẩm
+
+[![Demo CCTV Traffic Density (tạo bằng Vimolabs)](docs/demo.gif)](https://vimolabs.net/xem/2e65268f-b9e1-406e-ab02-0917865272ad)
+
+> Xem bản video MP4 đầy đủ độ phân giải cao trên Vimolabs: **[Xem video demo HD →](https://vimolabs.net/xem/2e65268f-b9e1-406e-ab02-0917865272ad)**
+
+### Khung hình output thực tế (ROI + 5 loại phương tiện + HUD mật độ)
+
+![Khung hình output thực tế với vùng ROI, bounding box 5 màu và bảng HUD mật độ](docs/preview.jpg)
+
+---
+
 Project này được tách độc lập và tái cấu trúc gọn nhẹ từ nền tảng thị giác máy tính của `CCTV_keyframes_retrieving`, chỉ giữ lại phần lõi cần thiết cho bài toán đo mật độ và phân loại phương tiện trong vùng quan tâm (ROI).
 
 ---
