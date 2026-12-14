@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CCTV Traffic Density — Đếm xe & Đo mật độ ROI</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>CCTV Traffic Density</h1>
+        <p>Chọn vùng đo mật độ xe (ROI) → Nhận diện 5 loại phương tiện → Xuất video MP4 đã embed</p>
+      </div>
+    </div>
+    <div id="health-pill" class="pill pill-muted">Đang kiểm tra hệ thống...</div>
+  </header>
+
+  <main class="container">
+    <div id="error-banner" class="alert" hidden></div>
+
+    <div class="grid-main">
+      <!-- LEFT COLUMN: Step 1 + Step 2 -->
+      <section class="panel">
+        <div class="step-header">
+          <span class="step-badge">1</span>
+          <h2>Chọn hoặc tải video đầu vào</h2>
+        </div>
+
+        <div class="video-controls">
+          <select id="video-select" aria-label="Chọn video"></select>
+          <label class="btn btn-secondary upload-btn">
+            Tải video lên
+            <input id="video-upload" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" hidden />
+          </label>
+        </div>
+        <progress id="upload-progress" max="100" value="0" hidden></progress>
+        <div id="video-meta" class="meta-line">Chưa chọn video.</div>
+
+        <div class="divider"></div>
+
+        <div class="step-header">
+          <span class="step-badge">2</span>
+          <h2>Vẽ vùng đo mật độ xe (ROI)</h2>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="roi-canvas" width="960" height="540"></canvas>
+        </div>
+
+        <div class="frame-scrub">
+          <label for="frame-second">Khung hình tham chiếu: <strong id="frame-second-val">0.0s</strong></label>
+          <input id="frame-second" type="range" min="0" max="60" step="0.5" value="0" />
+        </div>
+
+        <div class="roi-toolbar">
+          <button id="btn-roi-undo" class="btn btn-secondary" type="button">Hoàn tác đỉnh</button>
+          <button id="btn-roi-clear" class="btn btn-secondary" type="button">Xóa vùng</button>
+          <button id="btn-roi-full" class="btn btn-secondary" type="button">Toàn khung hình</button>
+          <span id="roi-hint" class="hint">Click lên ảnh để thêm đỉnh (≥ 3 đỉnh). Giữ & kéo đỉnh để chỉnh.</span>
+        </div>
+
+        <div class="options-grid">
+          <label>
+            Bắt đầu (giây)
+            <input id="opt-start" type="number" min="0" step="1" value="0" />
+          </label>
+          <label>
+            Thời lượng (giây, trống = hết video)
+            <input id="opt-duration" type="number" min="1" step="1" placeholder="Toàn bộ video" value="15" />
+          </label>
+          <label>
+            Tần suất lấy mẫu
+            <select id="opt-fps">
+              <option value="">FPS gốc (mượt nhất)</option>
+              <option value="10">10 FPS (nhanh vừa)</option>
+              <option value="5">5 FPS (rất nhanh)</option>
+            </select>
+          </label>
+          <label>
+            Độ phân giải output
+            <select id="opt-width">
+              <option value="960" selected>960px (HD gọn)</option>
+              <option value="1280">1280px (720p)</option>
+              <option value="640">640px (nhẹ nhất)</option>
+            </select>
+          </label>
+          <label>
+            Ngưỡng tin cậy (Conf)
+            <input id="opt-conf" type="number" min="0.1" max="0.9" step="0.05" value="0.25" />
+          </label>
+          <label>
+            Thiết bị xử lý
+            <select id="opt-device">
+              <option value="auto" selected>Tự động (GPU nếu có)</option>
+              <option value="cuda">CUDA GPU</option>
+              <option value="cpu">CPU</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="opt-outside" type="checkbox" checked />
+          <span>Hiển thị khung mờ cho xe ngoài vùng ROI (xe trong ROI luôn nổi bật)</span>
+        </label>
+
+        <div class="action-row">
+          <button id="btn-run" class="btn btn-primary" type="button" disabled>
+            Bắt đầu đo mật độ & Embed Video
+          </button>
+          <button id="btn-cancel" class="btn btn-danger" type="button" disabled>
+            Hủy xử lý
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Step 3 Result & Stats -->
+      <section class="panel">
+        <div class="step-header">
+          <span class="step-badge">3</span>
+          <h2>Kết quả video đã Embed & Thống kê</h2>
+        </div>
+
+        <div id="job-progress-box" class="progress-box" hidden>
+          <div class="progress-top">
+            <span id="job-status-text">Đang khởi tạo...</span>
+            <strong id="job-percent-text">0%</strong>
+          </div>
+          <progress id="job-progress" max="100" value="0"></progress>
+          <div id="live-stats" class="live-stats"></div>
+        </div>
+
+        <div id="result-empty" class="empty-state">
+          Chọn video, vẽ vùng ROI (tối thiểu 3 đỉnh) ở bên trái rồi nhấn <strong>Bắt đầu đo mật độ & Embed Video</strong> để tạo video output.
+        </div>
+
+        <div id="result-area" hidden>
+          <video id="result-video" controls playsinline preload="metadata"></video>
+
+          <div class="result-actions">
+            <a id="btn-download-mp4" class="btn btn-primary" href="#" download>Tải video MP4</a>
+            <a id="btn-download-json" class="btn btn-secondary" href="#" download>Tải thống kê JSON</a>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span>Mật độ ROI trung bình</span>
+              <strong id="kpi-mean-occ">0%</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Mật độ ROI cao nhất</span>
+              <strong id="kpi-peak-occ">0%</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Tổng lượt xe qua ROI</span>
+              <strong id="kpi-unique-total">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Đông nhất cùng lúc</span>
+              <strong id="kpi-peak-in">0</strong>
+            </div>
+          </div>
+
+          <h3 class="sub-title">Phân loại lượt xe đã đi qua vùng ROI</h3>
+          <div id="class-breakdown" class="class-grid"></div>
+
+          <h3 class="sub-title">Diễn biến mật độ ROI theo thời gian (%)</h3>
+          <canvas id="density-chart" width="600" height="150"></canvas>
+        </div>
+
+        <div class="divider"></div>
+        <h3 class="sub-title">Lịch sử video đã xử lý</h3>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

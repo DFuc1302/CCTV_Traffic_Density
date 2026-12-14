@@ -1,0 +1,23 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Generated outputs, uploads, and local model weights
+outputs/
+weights/
+*.pt
+*.mp4
+*.mov
+*.mkv
+*.avi
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
