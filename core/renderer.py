@@ -10,8 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from core.roi import (
     CLASS_COLORS_RGB,
-    CLASS_LABELS_ASCII,
-    CLASS_LABELS_VI,
+    CLASS_LABELS,
     CLASS_ORDER,
     FrameMetrics,
 )
@@ -68,10 +67,10 @@ def render_frame(
     draw_ov = ImageDraw.Draw(overlay)
 
     scale = max(0.75, min(1.35, w / 960.0))
-    font_title, has_vi = _load_font(max(13, round(15 * scale)))
+    font_title, _ = _load_font(max(13, round(15 * scale)))
     font_body, _ = _load_font(max(11, round(13 * scale)))
     font_tag, _ = _load_font(max(10, round(12 * scale)))
-    labels = CLASS_LABELS_VI if has_vi else CLASS_LABELS_ASCII
+    labels = CLASS_LABELS
 
     # 1. Draw translucent ROI polygon + crisp emerald border.
     poly_px = [(x * (w - 1), y * (h - 1)) for x, y in polygon]
@@ -154,7 +153,7 @@ def render_frame(
     y_cur = py1 + pad
     pct = metrics.occupancy * 100.0
     dens_rgb = _density_color(metrics.occupancy)
-    header_lbl = "Mật độ ROI" if has_vi else "ROI Density"
+    header_lbl = "ROI Density"
     draw_ov.text(
         (px1 + pad, y_cur),
         f"{header_lbl}: {pct:4.1f}%",
@@ -193,19 +192,19 @@ def render_frame(
     col_tot_x = px1 + round(218 * scale)
     draw_ov.text(
         (px1 + pad, y_cur),
-        "Loại xe" if has_vi else "Class",
+        "Class",
         fill=(155, 170, 190, 230),
         font=font_tag,
     )
     draw_ov.text(
         (col_in_x, y_cur),
-        "Trong ROI" if has_vi else "In ROI",
+        "In ROI",
         fill=(155, 170, 190, 230),
         font=font_tag,
     )
     draw_ov.text(
         (col_tot_x, y_cur),
-        "Đã qua" if has_vi else "Passed",
+        "Passed",
         fill=(155, 170, 190, 230),
         font=font_tag,
     )
@@ -254,7 +253,7 @@ def render_frame(
     y_cur += 2
     draw_ov.text(
         (px1 + pad, y_cur),
-        "TỔNG" if has_vi else "TOTAL",
+        "TOTAL",
         fill=(255, 255, 255, 255),
         font=font_title,
     )

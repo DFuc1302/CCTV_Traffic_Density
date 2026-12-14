@@ -13,10 +13,10 @@ $SiblingPython = Join-Path (Split-Path -Parent $RepoRoot) "CCTV_keyframes_retrie
 if (Test-Path $LocalPython) {
     $PythonExe = $LocalPython
 } elseif (Test-Path $SiblingPython) {
-    Write-Host "==> Tạm dùng chung môi trường Python sẵn có tại $SiblingPython" -ForegroundColor Yellow
+    Write-Host "==> Using existing shared Python environment at $SiblingPython" -ForegroundColor Yellow
     $PythonExe = $SiblingPython
 } else {
-    throw "Chưa tìm thấy .venv. Hãy chạy .\scripts\Setup-Windows.ps1 trước."
+    throw ".venv not found. Please run .\scripts\Setup-Windows.ps1 first."
 }
 
 $env:OPENBLAS_NUM_THREADS = "2"
@@ -24,7 +24,7 @@ $env:OMP_NUM_THREADS = "2"
 $env:TRAFFIC_PORT = "$Port"
 
 $Url = "http://127.0.0.1:$Port"
-Write-Host "==> Khởi động CCTV Traffic Density tại $Url ..." -ForegroundColor Cyan
+Write-Host "==> Starting CCTV Traffic Density at $Url ..." -ForegroundColor Cyan
 
 if (-not $NoBrowser) {
     Start-Job -ScriptBlock {

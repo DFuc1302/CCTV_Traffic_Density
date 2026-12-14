@@ -85,7 +85,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Không thể đọc file video: {exc}") from exc
+            raise HTTPException(status_code=400, detail=f"Unable to read video file: {exc}") from exc
         return item
 
     @app.get("/api/videos/{source}/{name}/frame")
@@ -118,7 +118,7 @@ def create_app(
     def get_job(job_id: str):
         job = manager.get_job(job_id)
         if job is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy tác vụ.")
+            raise HTTPException(status_code=404, detail="Job not found.")
         return job
 
     @app.post("/api/jobs/{job_id}/cancel", dependencies=[Depends(require_trusted_origin)])

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CCTV Traffic Density — Swiss Technical Bento Console</title>
+  <title>CCTV Traffic Density — Operations Console</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <a class="skip-link" href="#main-workspace">Chuyển đến không gian làm việc</a>
+  <a class="skip-link" href="#main-workspace">Skip to workspace</a>
 
   <header class="topbar" role="banner">
     <div class="brand">
@@ -22,21 +22,21 @@
       <div class="brand-copy">
         <div class="brand-title-row">
           <h1>CCTV TRAFFIC DENSITY</h1>
-          <span class="env-tag">SWISS BENTO · V2</span>
+          <span class="env-tag">OPS CONSOLE</span>
         </div>
-        <p>Khoanh vùng ROI · Nhận diện 5 loại phương tiện · Embed mật độ lên MP4</p>
+        <p>ROI Calibration · 5-Class Vehicle Tracking · Embedded Density MP4</p>
       </div>
     </div>
 
-    <nav class="stepper" aria-label="Tiến trình 3 bước">
+    <nav class="stepper" aria-label="3-step processing workflow">
       <div id="step-1" class="step-chip active">
         <span class="step-num">01</span>
-        <span>Nguồn</span>
+        <span>Source</span>
       </div>
       <span class="step-sep" aria-hidden="true"></span>
       <div id="step-2" class="step-chip">
         <span class="step-num">02</span>
-        <span>Vùng ROI</span>
+        <span>ROI Zone</span>
       </div>
       <span class="step-sep" aria-hidden="true"></span>
       <div id="step-3" class="step-chip">
@@ -46,32 +46,20 @@
     </nav>
 
     <div class="topbar-right">
-      <div class="segmented-control" role="radiogroup" aria-label="Chế độ bố cục không gian làm việc">
-        <button id="layout-split" class="segment-btn" type="button" role="radio" data-layout="split" aria-checked="true">
-          <span>Bento Split</span>
-        </button>
-        <button id="layout-calibrate" class="segment-btn" type="button" role="radio" data-layout="calibrate" aria-checked="false">
-          <span>Focus ROI</span>
-        </button>
-        <button id="layout-monitor" class="segment-btn" type="button" role="radio" data-layout="monitor" aria-checked="false">
-          <span>Monitor</span>
-        </button>
-      </div>
-
       <div id="health-pill" class="pill pill-muted" role="status" aria-live="polite">
         <span class="status-dot" aria-hidden="true"></span>
-        <span id="health-text">Đang kiểm tra thiết bị...</span>
+        <span id="health-text">Checking device...</span>
       </div>
     </div>
   </header>
 
-  <main id="main-workspace" class="container" data-layout="split">
+  <main id="main-workspace" class="container">
     <div id="error-banner" class="alert" role="alert" hidden>
       <svg class="alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>
       <span id="error-text"></span>
-      <button id="error-close" class="icon-btn" type="button" aria-label="Đóng thông báo lỗi">
+      <button id="error-close" class="icon-btn" type="button" aria-label="Dismiss error banner">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
         </svg>
@@ -80,20 +68,20 @@
 
     <div class="bento-grid">
       <!-- BENTO TILE 01: Video Source -->
-      <article class="bento-tile" data-tile="source" aria-label="Cấu hình nguồn video đầu vào">
+      <article class="bento-tile" data-tile="source" aria-label="Input video source">
         <div class="tile-head">
           <div class="tile-title-group">
             <span class="tile-index">01</span>
             <div>
-              <h2>Nguồn video đầu vào</h2>
-              <p class="tile-sub">Chọn footage từ Demo_Data (chỉ đọc) hoặc kéo thả video mới</p>
+              <h2>Input Video Source</h2>
+              <p class="tile-sub">Select read-only footage from Demo_Data or drag &amp; drop a new video</p>
             </div>
           </div>
           <label id="dropzone-trigger" class="btn btn-secondary btn-sm">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <span>Tải video lên</span>
+            <span>Upload Video</span>
             <input id="video-upload" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" hidden />
           </label>
         </div>
@@ -103,50 +91,50 @@
             <svg class="select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="1"/>
             </svg>
-            <select id="video-select" aria-label="Chọn video đầu vào"></select>
+            <select id="video-select" aria-label="Select input video"></select>
           </div>
-          <div class="drop-hint">hoặc kéo thả file <code>.mp4 / .mov / .mkv</code> vào khung này</div>
+          <div class="drop-hint">or drag &amp; drop a <code>.mp4 / .mov / .mkv</code> file here</div>
         </div>
 
         <progress id="upload-progress" max="100" value="0" hidden></progress>
 
         <div id="video-meta" class="telemetry-strip" aria-live="polite">
-          <span class="meta-placeholder">Chưa chọn video.</span>
+          <span class="meta-placeholder">No video selected.</span>
         </div>
       </article>
 
       <!-- BENTO TILE 02: ROI Calibration & Processing -->
-      <article class="bento-tile" data-tile="roi" aria-label="Khoanh vùng đo mật độ ROI và tham số xử lý">
+      <article class="bento-tile" data-tile="roi" aria-label="ROI polygon calibration and processing parameters">
         <div class="tile-head">
           <div class="tile-title-group">
             <span class="tile-index">02</span>
             <div>
-              <h2>Khoanh vùng đo mật độ (ROI)</h2>
-              <p class="tile-sub">Click đặt đỉnh đa giác · Giữ &amp; kéo đỉnh để bám sát làn đường</p>
+              <h2>Density Region of Interest (ROI)</h2>
+              <p class="tile-sub">Click to place polygon vertices · Drag vertices to align with traffic lanes</p>
             </div>
           </div>
           <div class="coord-readout mono" id="cursor-coords" aria-hidden="true">X: — · Y: —</div>
         </div>
 
         <div class="viewport-frame">
-          <canvas id="roi-canvas" width="960" height="540" aria-label="Khung hình video để vẽ vùng đa giác ROI"></canvas>
-          <div class="viewport-badge mono" id="roi-vertex-badge">0 đỉnh</div>
+          <canvas id="roi-canvas" width="960" height="540" aria-label="Video frame canvas for drawing ROI polygon"></canvas>
+          <div class="viewport-badge mono" id="roi-vertex-badge">0 pts</div>
         </div>
 
         <div class="scrubber-bar">
-          <button id="btn-scrub-back" class="icon-btn" type="button" title="Lùi 5 giây" aria-label="Lùi khung hình 5 giây">
+          <button id="btn-scrub-back" class="icon-btn" type="button" title="Step back 5s" aria-label="Step back 5 seconds">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>
             </svg>
           </button>
           <div class="scrubber-mid">
             <div class="scrubber-labels">
-              <label for="frame-second">Khung hình tham chiếu</label>
+              <label for="frame-second">Reference Frame</label>
               <strong id="frame-second-val" class="mono">00:00.0</strong>
             </div>
             <input id="frame-second" type="range" min="0" max="60" step="0.5" value="0" />
           </div>
-          <button id="btn-scrub-fwd" class="icon-btn" type="button" title="Tiến 5 giây" aria-label="Tiến khung hình 5 giây">
+          <button id="btn-scrub-fwd" class="icon-btn" type="button" title="Step forward 5s" aria-label="Step forward 5 seconds">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
             </svg>
@@ -154,31 +142,31 @@
         </div>
 
         <div class="roi-toolbar">
-          <button id="btn-roi-undo" class="btn btn-ghost btn-sm" type="button" title="Phím tắt: Ctrl+Z">
+          <button id="btn-roi-undo" class="btn btn-ghost btn-sm" type="button" title="Shortcut: Ctrl+Z">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
             </svg>
-            <span>Hoàn tác</span>
+            <span>Undo</span>
           </button>
-          <button id="btn-roi-clear" class="btn btn-ghost btn-sm" type="button" title="Phím tắt: Delete">
+          <button id="btn-roi-clear" class="btn btn-ghost btn-sm" type="button" title="Shortcut: Delete">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>
             </svg>
-            <span>Xóa vùng</span>
+            <span>Clear</span>
           </button>
           <button id="btn-roi-preset" class="btn btn-ghost btn-sm" type="button">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <polygon points="5 19 19 19 16 7 8 7"/>
             </svg>
-            <span>Mẫu làn đường</span>
+            <span>Lane Preset</span>
           </button>
           <button id="btn-roi-full" class="btn btn-ghost btn-sm" type="button">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="1"/>
             </svg>
-            <span>Toàn khung</span>
+            <span>Full Frame</span>
           </button>
-          <span id="roi-hint" class="roi-hint-text">Cần tối thiểu 3 đỉnh.</span>
+          <span id="roi-hint" class="roi-hint-text">At least 3 vertices required.</span>
         </div>
 
         <details class="config-drawer" open>
@@ -187,44 +175,44 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
               </svg>
-              Tham số xử lý &amp; xuất video
+              Processing &amp; Export Settings
             </span>
-            <span id="config-summary-pill" class="mono summary-pill">0s · 15s · FPS gốc · 960px</span>
+            <span id="config-summary-pill" class="mono summary-pill">0s · 15s · Native FPS · 960px</span>
           </summary>
 
           <div class="options-grid">
             <label class="field">
-              <span>Bắt đầu (giây)</span>
+              <span>Start Time (sec)</span>
               <input id="opt-start" type="number" inputmode="numeric" min="0" step="1" value="0" />
             </label>
             <label class="field">
-              <span>Thời lượng (trống = hết)</span>
-              <input id="opt-duration" type="number" inputmode="numeric" min="1" step="1" placeholder="Toàn bộ video" value="15" />
+              <span>Duration (blank = full)</span>
+              <input id="opt-duration" type="number" inputmode="numeric" min="1" step="1" placeholder="Full video" value="15" />
             </label>
             <label class="field">
-              <span>Tần suất lấy mẫu</span>
+              <span>Sampling Rate</span>
               <select id="opt-fps">
-                <option value="">FPS gốc (mượt nhất)</option>
-                <option value="10">10 FPS (cân bằng)</option>
-                <option value="5">5 FPS (nhanh nhất)</option>
+                <option value="">Native FPS (smoothest)</option>
+                <option value="10">10 FPS (balanced)</option>
+                <option value="5">5 FPS (fastest)</option>
               </select>
             </label>
             <label class="field">
-              <span>Độ phân giải output</span>
+              <span>Output Width</span>
               <select id="opt-width">
-                <option value="960" selected>960px (HD gọn)</option>
+                <option value="960" selected>960px (Compact HD)</option>
                 <option value="1280">1280px (720p)</option>
-                <option value="640">640px (nhẹ nhất)</option>
+                <option value="640">640px (Lightweight)</option>
               </select>
             </label>
             <label class="field">
-              <span>Ngưỡng tin cậy (Conf)</span>
+              <span>Confidence (Conf)</span>
               <input id="opt-conf" type="number" inputmode="decimal" min="0.1" max="0.9" step="0.05" value="0.25" />
             </label>
             <label class="field">
-              <span>Thiết bị xử lý</span>
+              <span>Compute Device</span>
               <select id="opt-device">
-                <option value="auto" selected>Tự động (GPU nếu có)</option>
+                <option value="auto" selected>Auto (GPU if available)</option>
                 <option value="cuda">CUDA GPU</option>
                 <option value="cpu">CPU</option>
               </select>
@@ -233,7 +221,7 @@
 
           <label class="toggle-row">
             <input id="opt-outside" type="checkbox" checked />
-            <span>Hiển thị khung mờ cho xe ngoài vùng ROI (xe trong ROI luôn nổi bật kèm Track ID)</span>
+            <span>Show subtle boxes for vehicles outside ROI (in-ROI vehicles always highlighted with Track ID)</span>
           </label>
         </details>
 
@@ -242,25 +230,25 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <polygon points="6 4 20 12 6 20 6 4"/>
             </svg>
-            <span>Bắt đầu đo mật độ &amp; Embed Video</span>
+            <span>Start Analysis &amp; Embed Video</span>
           </button>
           <button id="btn-cancel" class="btn btn-danger btn-lg" type="button" disabled>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12"/>
             </svg>
-            <span>Hủy</span>
+            <span>Cancel</span>
           </button>
         </div>
       </article>
 
       <!-- BENTO TILE 03: Live Telemetry, Embedded Monitor & Analytics -->
-      <article class="bento-tile" data-tile="monitor" aria-label="Kết quả video đã embed và thống kê mật độ">
+      <article class="bento-tile" data-tile="monitor" aria-label="Embedded output video and density telemetry">
         <div class="tile-head">
           <div class="tile-title-group">
             <span class="tile-index">03</span>
             <div>
-              <h2>Màn hình kết quả &amp; Telemetry</h2>
-              <p id="result-subtitle" class="tile-sub">Video MP4 đã embed vùng ROI, bbox 5 loại xe và HUD đếm realtime</p>
+              <h2>Output Monitor &amp; Telemetry</h2>
+              <p id="result-subtitle" class="tile-sub">MP4 video with embedded ROI polygon, 5-class vehicle boxes &amp; live density HUD</p>
             </div>
           </div>
           <div id="result-actions-top" class="header-actions" hidden>
@@ -268,7 +256,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              <span>Tải MP4</span>
+              <span>Download MP4</span>
             </a>
             <a id="btn-download-json" class="btn btn-secondary btn-sm" href="#" download>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -284,7 +272,7 @@
           <div class="live-head">
             <div class="live-indicator">
               <span class="pulse-dot" aria-hidden="true"></span>
-              <span id="job-status-text">Đang khởi tạo pipeline...</span>
+              <span id="job-status-text">Initializing pipeline...</span>
             </div>
             <strong id="job-percent-text" class="mono accent-text">0.0%</strong>
           </div>
@@ -299,8 +287,8 @@
               <rect x="2" y="4" width="20" height="16" rx="1"/><polygon points="10 9 15 12 10 15 10 9"/>
             </svg>
           </div>
-          <h3>Chưa có video output đang hiển thị</h3>
-          <p>Chọn nguồn video ở khối <strong>01</strong>, khoanh vùng ROI ít nhất 3 đỉnh ở khối <strong>02</strong> rồi nhấn <strong>Bắt đầu đo mật độ &amp; Embed Video</strong>.</p>
+          <h3>No output video selected</h3>
+          <p>Choose a video in tile <strong>01</strong>, draw an ROI polygon with at least 3 vertices in tile <strong>02</strong>, then click <strong>Start Analysis &amp; Embed Video</strong>.</p>
         </div>
 
         <!-- Completed Result Area -->
@@ -312,56 +300,56 @@
 
           <div class="kpi-grid">
             <div class="kpi-card">
-              <div class="kpi-head"><span>Mật độ ROI TB</span></div>
+              <div class="kpi-head"><span>Avg ROI Density</span></div>
               <div class="kpi-val-row">
                 <strong id="kpi-mean-occ" class="mono">0.0%</strong>
                 <span id="kpi-severity-badge" class="severity-badge">—</span>
               </div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-head"><span>Mật độ cao nhất</span></div>
+              <div class="kpi-head"><span>Peak Density</span></div>
               <strong id="kpi-peak-occ" class="mono">0.0%</strong>
             </div>
             <div class="kpi-card">
-              <div class="kpi-head"><span>Tổng lượt qua ROI</span></div>
+              <div class="kpi-head"><span>Total Passed ROI</span></div>
               <strong id="kpi-unique-total" class="mono accent-text">0</strong>
             </div>
             <div class="kpi-card">
-              <div class="kpi-head"><span>Đông nhất cùng lúc</span></div>
+              <div class="kpi-head"><span>Peak Simultaneous</span></div>
               <strong id="kpi-peak-in" class="mono">0</strong>
             </div>
           </div>
 
           <div class="section-header">
-            <h3>Phân bổ 5 loại phương tiện qua vùng ROI</h3>
-            <span class="section-note">Track ID duy nhất</span>
+            <h3>5-Class Vehicle Distribution</h3>
+            <span class="section-note">Unique Track IDs</span>
           </div>
           <div id="class-breakdown" class="class-grid"></div>
 
           <div class="section-header">
-            <h3>Biểu đồ mật độ ROI theo thời gian</h3>
-            <span class="section-note">Di chuột xem chi tiết · Click tua video tới mốc giây</span>
+            <h3>ROI Density Timeline</h3>
+            <span class="section-note">Hover for details · Click to seek video</span>
           </div>
           <div class="chart-wrap">
-            <canvas id="density-chart" width="640" height="170" aria-label="Biểu đồ diễn biến mật độ chiếm dụng vùng ROI theo thời gian"></canvas>
+            <canvas id="density-chart" width="640" height="170" aria-label="ROI occupancy density over time chart"></canvas>
             <div id="chart-tooltip" class="chart-tooltip mono" hidden></div>
           </div>
         </div>
       </article>
 
       <!-- BENTO TILE 04: Run History -->
-      <article class="bento-tile" data-tile="history" aria-label="Lịch sử xử lý gần đây">
+      <article class="bento-tile" data-tile="history" aria-label="Recent processing history">
         <div class="tile-head compact">
           <div class="tile-title-group">
             <span class="tile-index">04</span>
             <div>
-              <h2>Lịch sử xử lý gần đây</h2>
-              <p class="tile-sub">Click một bản ghi hoàn tất để nạp lại video &amp; biểu đồ mật độ</p>
+              <h2>Recent Runs</h2>
+              <p class="tile-sub">Click any completed run to load its embedded video and density timeline</p>
             </div>
           </div>
           <span id="history-count" class="mono count-chip">0</span>
         </div>
-        <ul id="history-list" class="history-list" aria-label="Danh sách các video đã xử lý"></ul>
+        <ul id="history-list" class="history-list" aria-label="Processed video runs"></ul>
       </article>
     </div>
   </main>

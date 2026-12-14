@@ -3,11 +3,11 @@
 const $ = (id) => document.getElementById(id);
 
 const CLASS_META = [
-  { key: "motorcycle", label: "Xe máy", color: "#ffc107" },
-  { key: "car", label: "Xe hơi", color: "#29b6f6" },
-  { key: "truck", label: "Xe tải", color: "#ff5252" },
-  { key: "bus", label: "Xe buýt", color: "#ce93d8" },
-  { key: "bicycle", label: "Xe đạp", color: "#66bb6a" },
+  { key: "motorcycle", label: "Motorcycle", color: "#ffc107" },
+  { key: "car", label: "Car", color: "#29b6f6" },
+  { key: "truck", label: "Truck", color: "#ff5252" },
+  { key: "bus", label: "Bus", color: "#ce93d8" },
+  { key: "bicycle", label: "Bicycle", color: "#66bb6a" },
 ];
 
 const LANE_PRESET_ROI = [
@@ -34,42 +34,7 @@ const state = {
   pollTimer: null,
   chartTimeline: [],
   chartHoverIdx: -1,
-  layoutMode: "split",
 };
-
-const LAYOUT_MODES = ["split", "calibrate", "monitor"];
-
-function setWorkspaceLayout(mode) {
-  const next = LAYOUT_MODES.includes(mode) ? mode : "split";
-  state.layoutMode = next;
-  const workspace = $("main-workspace");
-  if (workspace) workspace.setAttribute("data-layout", next);
-  const radios = Array.from(document.querySelectorAll('[role="radio"][data-layout]'));
-  radios.forEach((btn) => {
-    const active = btn.getAttribute("data-layout") === next;
-    btn.setAttribute("aria-checked", active ? "true" : "false");
-  });
-}
-
-function initLayoutSegmentedControl() {
-  const radios = Array.from(document.querySelectorAll('[role="radio"][data-layout]'));
-  radios.forEach((btn, idx) => {
-    btn.addEventListener("click", () => {
-      setWorkspaceLayout(btn.getAttribute("data-layout"));
-    });
-    btn.addEventListener("keydown", (ev) => {
-      if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
-      ev.preventDefault();
-      const delta = ev.key === "ArrowRight" ? 1 : -1;
-      const target = radios[(idx + delta + radios.length) % radios.length];
-      if (!target) return;
-      setWorkspaceLayout(target.getAttribute("data-layout"));
-      if (typeof target.focus === "function") target.focus();
-    });
-  });
-}
-
-initLayoutSegmentedControl();
 
 const roiCanvas = $("roi-canvas");
 const roiCtx = roiCanvas.getContext("2d");
@@ -95,7 +60,7 @@ async function api(url, options) {
   const res = await fetch(url, options);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : `Lỗi HTTP ${res.status}`);
+    throw new Error(typeof data.detail === "string" ? data.detail : `HTTP error ${res.status}`);
   }
   return data;
 }
@@ -122,18 +87,18 @@ function updateConfigSummary() {
   const fps = $("opt-fps").value;
   const width = $("opt-width").value;
   $("config-summary-pill").textContent =
-    `${start}s · ${dur ? dur + "s" : "hết video"} · ${fps ? fps + " FPS" : "FPS gốc"} · ${width}px`;
+    `${start}s · ${dur ? dur + "s" : "full"} · ${fps ? fps + " FPS" : "Native FPS"} · ${width}px`;
 }
 
 function updateRunControls() {
   const ready = Boolean(state.selectedVideo && state.polygon.length >= 3 && !state.busy);
   $("btn-run").disabled = !ready;
   $("btn-cancel").disabled = !state.busy || !state.activeJobId;
-  $("roi-vertex-badge").textContent = `${state.polygon.length} đỉnh`;
+  $("roi-vertex-badge").textContent = `${state.polygon.length} pts`;
   $("roi-hint").textContent =
     state.polygon.length < 3
-      ? `Đã đặt ${state.polygon.length}/3 đỉnh — click thêm lên mặt đường.`
-      : `Vùng ROI sẵn sàng (${state.polygon.length} đỉnh). Kéo đỉnh để chỉnh.`;
+      ? `${state.polygon.length}/3 vertices placed — click on the road to add more.`
+      : `ROI ready (${state.polygon.length} vertices). Drag any vertex to adjust.`;
   updateStepper();
 }
 
@@ -149,7 +114,6 @@ function drawRoiCanvas() {
     roiCtx.fillRect(0, 0, w, h);
   }
 
-  // Subtle corner reticles for operations monitor feel.
   roiCtx.strokeStyle = "rgba(148, 163, 184, 0.28)";
   roiCtx.lineWidth = 1.5;
   const m = 14, len = 18;
@@ -214,7 +178,7 @@ async function loadPreviewFrame() {
   const res = await fetch(url);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    showError(err.detail || "Không thể trích ảnh xem trước từ video này.");
+    showError(err.detail || "Unable to extract preview frame from this video.");
     return;
   }
   showError("");
@@ -238,7 +202,7 @@ function renderVideoMeta(video) {
   if (!video) {
     const s = document.createElement("span");
     s.className = "meta-placeholder";
-    s.textContent = "Chưa có video. Hãy tải video lên hoặc kiểm tra thư mục Demo_Data.";
+    s.textContent = "No videos found. Upload a video or check the Demo_Data directory.";
     strip.append(s);
     return;
   }
@@ -247,7 +211,7 @@ function renderVideoMeta(video) {
     const chip = document.createElement("span");
     chip.className = `meta-chip ${extraClass}`.trim();
     if (label) {
-      chip.append(document.createTextNode(label + " "));
+      chip.append(document.createTextNode(label + (val ? " " : "")));
     }
     if (val) {
       const strong = document.createElement("strong");
@@ -262,10 +226,10 @@ function renderVideoMeta(video) {
     "",
     video.source === "demo" ? "badge-ro" : "badge-up"
   );
-  addChip("Khung hình", `${video.width}×${video.height}`);
+  addChip("Resolution", `${video.width}×${video.height}`);
   addChip("FPS", `${video.fps}`);
-  addChip("Thời lượng", formatClock(video.duration_sec));
-  addChip("Dung lượng", `${video.size_mb} MB`);
+  addChip("Duration", formatClock(video.duration_sec));
+  addChip("Size", `${video.size_mb} MB`);
 }
 
 function selectVideoByKey(key) {
@@ -377,7 +341,6 @@ roiCanvas.addEventListener("click", (ev) => {
   updateRunControls();
 });
 
-// Keyboard shortcuts for fast ROI calibration when not typing in an input.
 document.addEventListener("keydown", (ev) => {
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || state.busy) return;
@@ -435,7 +398,6 @@ $("video-select").onchange = () => selectVideoByKey($("video-select").value);
   $(id).addEventListener("change", updateConfigSummary);
 });
 
-// Upload via file input or drag-and-drop onto source bar.
 async function handleFileUpload(file) {
   if (!file) return;
   showError("");
@@ -450,10 +412,10 @@ async function handleFileUpload(file) {
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100;
       };
-      xhr.onerror = () => reject(new Error("Upload bị gián đoạn."));
+      xhr.onerror = () => reject(new Error("Upload interrupted."));
       xhr.onload = () => {
         const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 400) reject(new Error(data.detail || "Upload thất bại."));
+        if (xhr.status >= 400) reject(new Error(data.detail || "Upload failed."));
         else resolve(data);
       };
       xhr.send(file);
@@ -487,7 +449,6 @@ dropzone.addEventListener("drop", (ev) => {
   if (file) handleFileUpload(file);
 });
 
-// Interactive Density Area + Bar Chart with Hover Tooltip & Click-to-Seek.
 const CHART_PAD = { l: 42, r: 14, t: 16, b: 26 };
 
 function drawDensityChart() {
@@ -499,7 +460,7 @@ function drawDensityChart() {
   if (!timeline || !timeline.length) {
     chartCtx.fillStyle = "#64748b";
     chartCtx.font = "13px Segoe UI, sans-serif";
-    chartCtx.fillText("Chưa có dữ liệu mật độ theo thời gian.", 16, h / 2);
+    chartCtx.fillText("No density timeline data available.", 16, h / 2);
     return;
   }
 
@@ -507,7 +468,6 @@ function drawDensityChart() {
   const plotH = h - CHART_PAD.t - CHART_PAD.b;
   const maxVal = Math.max(30, Math.ceil(Math.max(...timeline.map((t) => t.mean_occupancy_pct)) / 10) * 10);
 
-  // Horizontal grid lines.
   chartCtx.strokeStyle = "rgba(148, 163, 184, 0.12)";
   chartCtx.lineWidth = 1;
   [0, 0.5, 1].forEach((frac) => {
@@ -528,7 +488,6 @@ function drawDensityChart() {
     pt,
   }));
 
-  // Gradient area fill.
   const grad = chartCtx.createLinearGradient(0, CHART_PAD.t, 0, CHART_PAD.t + plotH);
   grad.addColorStop(0, "rgba(0, 230, 170, 0.34)");
   grad.addColorStop(1, "rgba(0, 230, 170, 0.02)");
@@ -541,14 +500,12 @@ function drawDensityChart() {
   chartCtx.fillStyle = grad;
   chartCtx.fill();
 
-  // Crisp line stroke.
   chartCtx.beginPath();
   coords.forEach((c, i) => (i ? chartCtx.lineTo(c.x, c.y) : chartCtx.moveTo(c.x, c.y)));
   chartCtx.strokeStyle = "#00e6aa";
   chartCtx.lineWidth = 2;
   chartCtx.stroke();
 
-  // Hover crosshair & highlighted dot.
   if (state.chartHoverIdx >= 0 && state.chartHoverIdx < coords.length) {
     const active = coords[state.chartHoverIdx];
     const color =
@@ -575,7 +532,6 @@ function drawDensityChart() {
     chartCtx.stroke();
   }
 
-  // X-axis start & end timestamps.
   chartCtx.fillStyle = "#94a3b8";
   chartCtx.font = "11px Consolas, monospace";
   chartCtx.fillText(formatClock(timeline[0].second), CHART_PAD.l, h - 7);
@@ -602,8 +558,8 @@ chartCanvas.addEventListener("mousemove", (ev) => {
   const pt = state.chartTimeline[idx];
   const tip = $("chart-tooltip");
   tip.textContent =
-    `${formatClock(pt.second)} · Mật độ ${pt.mean_occupancy_pct.toFixed(1)}% · ` +
-    `TB ${pt.mean_in_roi.toFixed(1)} xe trong ROI · Đã qua ${pt.unique_total}`;
+    `${formatClock(pt.second)} · Density ${pt.mean_occupancy_pct.toFixed(1)}% · ` +
+    `Avg ${pt.mean_in_roi.toFixed(1)} in ROI · Passed ${pt.unique_total}`;
   tip.hidden = false;
 });
 
@@ -644,7 +600,7 @@ function renderJobResult(job) {
   const s = job.summary;
   $("result-subtitle").textContent = `${job.video_name} · ${s.frames_processed} frames · ${String(s.device || "").toUpperCase()}`;
   $("run-meta-bar").textContent =
-    `Thời gian xử lý: ${s.elapsed_sec}s (${s.processing_fps} FPS) · Độ rộng: ${s.output_width}px · ROI: ${s.roi_polygon.length} đỉnh`;
+    `Elapsed: ${s.elapsed_sec}s (${s.processing_fps} FPS) · Width: ${s.output_width}px · ROI: ${s.roi_polygon.length} pts`;
 
   $("kpi-mean-occ").textContent = `${s.mean_occupancy_pct.toFixed(1)}%`;
   $("kpi-peak-occ").textContent = `${s.peak_occupancy_pct.toFixed(1)}%`;
@@ -654,13 +610,13 @@ function renderJobResult(job) {
   const sev = $("kpi-severity-badge");
   sev.classList.remove("sev-low", "sev-mid", "sev-high");
   if (s.mean_occupancy_pct < 20) {
-    sev.textContent = "Thông thoáng";
+    sev.textContent = "Light";
     sev.classList.add("sev-low");
   } else if (s.mean_occupancy_pct < 45) {
-    sev.textContent = "Trung bình";
+    sev.textContent = "Moderate";
     sev.classList.add("sev-mid");
   } else {
-    sev.textContent = "Đông đúc";
+    sev.textContent = "Heavy";
     sev.classList.add("sev-high");
   }
 
@@ -718,7 +674,7 @@ function renderJobProgress(job) {
   }
   box.hidden = false;
   $("job-status-text").textContent =
-    `Đang xử lý ${job.video_name} (${job.processed_frames}/${job.estimated_frames} frames)`;
+    `Processing ${job.video_name} (${job.processed_frames}/${job.estimated_frames} frames)`;
   $("job-percent-text").textContent = `${job.percent.toFixed(1)}%`;
   $("job-progress").value = job.percent;
 
@@ -727,16 +683,16 @@ function renderJobProgress(job) {
   const live = job.live;
   const cells = live
     ? [
-        ["Mốc thời gian", formatClock(live.timestamp_sec)],
-        ["Mật độ ROI", `${live.occupancy_pct.toFixed(1)}%`],
-        ["Trong ROI", `${live.in_roi_total} xe`],
-        ["Đã đi qua", `${live.unique_total} xe`],
+        ["Timestamp", formatClock(live.timestamp_sec)],
+        ["ROI Density", `${live.occupancy_pct.toFixed(1)}%`],
+        ["In ROI", `${live.in_roi_total} vehicles`],
+        ["Passed", `${live.unique_total} vehicles`],
       ]
     : [
-        ["Trạng thái", "Nạp YOLOv8m"],
+        ["Status", "Loading YOLOv8m"],
         ["Tracker", "ByteTrack"],
-        ["ROI", `${job.roi_polygon?.length || 0} đỉnh`],
-        ["Đầu ra", "H.264 MP4"],
+        ["ROI", `${job.roi_polygon?.length || 0} pts`],
+        ["Output", "H.264 MP4"],
       ];
 
   cells.forEach(([k, v]) => {
@@ -759,7 +715,7 @@ function renderHistory(jobs) {
   if (!jobs.length) {
     const li = document.createElement("li");
     li.className = "meta-placeholder";
-    li.textContent = "Chưa có lịch sử xử lý nào.";
+    li.textContent = "No completed runs yet.";
     list.append(li);
     return;
   }
@@ -779,10 +735,10 @@ function renderHistory(jobs) {
     meta.className = "history-meta mono";
     if (job.status === "complete" && job.summary) {
       meta.textContent =
-        `${job.summary.unique_total} xe · TB ${job.summary.mean_occupancy_pct}% · ` +
+        `${job.summary.unique_total} vehicles · Avg ${job.summary.mean_occupancy_pct}% · ` +
         `${job.summary.frames_processed} frames (${job.summary.elapsed_sec}s)`;
     } else if (job.status === "running") {
-      meta.textContent = `Đang xử lý ${job.percent.toFixed(1)}%`;
+      meta.textContent = `Processing ${job.percent.toFixed(1)}%`;
     } else {
       meta.textContent = job.error || job.status;
     }
@@ -793,7 +749,7 @@ function renderHistory(jobs) {
       "history-tag " +
       (job.status === "complete" ? "tag-done" : job.status === "running" ? "tag-run" : "tag-err");
     tag.textContent =
-      job.status === "complete" ? "HOÀN TẤT" : job.status === "running" ? "ĐANG CHẠY" : job.status.toUpperCase();
+      job.status === "complete" ? "COMPLETE" : job.status === "running" ? "RUNNING" : job.status.toUpperCase();
 
     btn.append(left, tag);
     btn.onclick = () => {
@@ -819,7 +775,7 @@ async function refreshJobs() {
     if (current && current.status === "complete") {
       renderJobResult(current);
     } else if (current && (current.status === "failed" || current.status === "cancelled")) {
-      showError(current.error || "Tác vụ đã dừng.");
+      showError(current.error || "Job stopped.");
     }
   } else {
     const latestComplete = data.jobs.find((j) => j.status === "complete");
@@ -881,14 +837,14 @@ async function refreshHealth() {
   try {
     const h = await api("/api/health");
     if (h.cuda_available) {
-      text.textContent = `GPU sẵn sàng · ${h.gpu_name}`;
+      text.textContent = `GPU Ready · ${h.gpu_name}`;
       pill.className = "pill pill-ok";
     } else {
-      text.textContent = "Chế độ CPU (không có CUDA)";
+      text.textContent = "CPU Mode (CUDA unavailable)";
       pill.className = "pill pill-warn";
     }
   } catch {
-    text.textContent = "Mất kết nối server";
+    text.textContent = "Server disconnected";
     pill.className = "pill pill-warn";
   }
 }
@@ -901,7 +857,7 @@ async function refreshVideos(preferKey = null) {
   if (!state.videos.length) {
     const opt = document.createElement("option");
     opt.value = "";
-    opt.textContent = "Chưa có video — bấm Tải video lên hoặc kéo thả file";
+    opt.textContent = "No videos — click Upload Video or drag & drop";
     select.append(opt);
     selectVideoByKey("");
     return;

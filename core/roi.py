@@ -21,21 +21,17 @@ COCO_VEHICLE_CLASSES: dict[int, str] = {
 
 CLASS_ORDER: tuple[str, ...] = ("motorcycle", "car", "truck", "bus", "bicycle")
 
-CLASS_LABELS_VI: dict[str, str] = {
-    "motorcycle": "Xe máy",
-    "car": "Xe hơi",
-    "truck": "Xe tải",
-    "bus": "Xe buýt",
-    "bicycle": "Xe đạp",
-}
-
-CLASS_LABELS_ASCII: dict[str, str] = {
-    "motorcycle": "Xe may",
+CLASS_LABELS: dict[str, str] = {
+    "motorcycle": "Motorcycle",
     "car": "Car",
     "truck": "Truck",
     "bus": "Bus",
     "bicycle": "Bicycle",
 }
+
+# Backwards-compatible aliases.
+CLASS_LABELS_VI = CLASS_LABELS
+CLASS_LABELS_ASCII = CLASS_LABELS
 
 # Distinct high-contrast RGB colors per vehicle class.
 CLASS_COLORS_RGB: dict[str, tuple[int, int, int]] = {
@@ -75,16 +71,16 @@ class FrameMetrics:
 def validate_polygon(points: Sequence[Sequence[float]]) -> list[tuple[float, float]]:
     """Validate a normalized [0, 1] ROI polygon with at least 3 vertices and non-zero area."""
     if not isinstance(points, Sequence) or len(points) < 3:
-        raise ValueError("ROI phải có ít nhất 3 đỉnh.")
+        raise ValueError("ROI polygon must have at least 3 vertices.")
     cleaned: list[tuple[float, float]] = []
     for pt in points:
         if not isinstance(pt, Sequence) or len(pt) != 2:
-            raise ValueError("Mỗi đỉnh ROI phải gồm 2 tọa độ [x, y].")
+            raise ValueError("Each ROI vertex must contain 2 coordinates [x, y].")
         x, y = float(pt[0]), float(pt[1])
         if not (math.isfinite(x) and math.isfinite(y)):
-            raise ValueError("Tọa độ ROI không hợp lệ.")
+            raise ValueError("ROI coordinates must be finite numbers.")
         if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
-            raise ValueError("Tọa độ ROI phải nằm trong khoảng [0, 1].")
+            raise ValueError("ROI coordinates must be normalized in [0, 1].")
         cleaned.append((x, y))
 
     # Shoelace area check to reject degenerate collinear polygons.
@@ -93,7 +89,7 @@ def validate_polygon(points: Sequence[Sequence[float]]) -> list[tuple[float, flo
         x2, y2 = cleaned[(i + 1) % len(cleaned)]
         area2 += x1 * y2 - x2 * y1
     if abs(area2) * 0.5 < 1e-4:
-        raise ValueError("Diện tích vùng ROI quá nhỏ hoặc các đỉnh thẳng hàng.")
+        raise ValueError("ROI polygon area is too small or vertices are collinear.")
     return cleaned
 
 
@@ -113,7 +109,7 @@ class RasterROI:
         mask_width: int = 256,
     ) -> None:
         if frame_width <= 0 or frame_height <= 0:
-            raise ValueError("Kích thước frame phải lớn hơn 0.")
+            raise ValueError("Frame dimensions must be positive.")
         self.polygon = validate_polygon(polygon)
         self.frame_width = int(frame_width)
         self.frame_height = int(frame_height)
@@ -122,14 +118,14 @@ class RasterROI:
         mw = max(32, min(int(mask_width), 1024))
         mh = max(1, round(mw * frame_height / frame_width))
         if mh > 2048:
-            raise ValueError("Tỷ lệ khung hình vượt giới hạn raster ROI.")
+            raise ValueError("ROI raster aspect ratio exceeds memory bound.")
 
         self.mask = np.zeros((mh, mw), dtype=np.uint8)
         pts = np.rint(self.contour * [mw - 1, mh - 1]).astype(np.int32)
         cv2.fillPoly(self.mask, [pts], 1)
         self.area = int(self.mask.sum())
         if self.area <= 0:
-            raise ValueError("Vùng ROI quá nhỏ so với độ phân giải lưới đo.")
+            raise ValueError("ROI area is too small at the configured mask resolution.")
         self._covered = np.zeros_like(self.mask)
 
     def contains_bottom_center(self, bbox: Sequence[float]) -> bool:

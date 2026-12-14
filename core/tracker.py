@@ -31,7 +31,7 @@ def resolve_weights_path(explicit: Path | str | None = None) -> Path | str:
         path = Path(explicit).expanduser()
         if path.is_file():
             return path.resolve()
-        raise FileNotFoundError(f"Không tìm thấy file weights YOLO: {path}")
+        raise FileNotFoundError(f"YOLO weights file not found: {path}")
 
     env_path = os.getenv("TRAFFIC_YOLO_WEIGHTS", "").strip()
     if env_path:
@@ -70,11 +70,11 @@ def resolve_device(requested: str = "auto") -> str:
         return "cuda" if torch.cuda.is_available() else "cpu"
     if choice == "cuda":
         if not torch.cuda.is_available():
-            raise RuntimeError("CUDA không khả dụng trên máy này; hãy chọn device='cpu'.")
+            raise RuntimeError("CUDA is unavailable on this machine; choose device='cpu'.")
         return "cuda"
     if choice == "cpu":
         return "cpu"
-    raise ValueError(f"Thiết bị không hợp lệ: {requested!r} (chỉ nhận auto, cuda, cpu).")
+    raise ValueError(f"Invalid device: {requested!r} (expected auto, cuda, or cpu).")
 
 
 class VehicleTracker:

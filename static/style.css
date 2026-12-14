@@ -205,42 +205,6 @@ body {
   flex-shrink: 0;
 }
 
-/* Segmented Control (Qiaomu Toggle Group) */
-.segmented-control {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  gap: 2px;
-}
-.segment-btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  padding: 5px 10px;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color var(--ease), background var(--ease), border-color var(--ease);
-}
-.segment-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-tile);
-}
-.segment-btn[aria-checked="true"] {
-  color: #04130d;
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 700;
-}
-
 /* Device Health Pill */
 .pill {
   display: inline-flex;
@@ -305,7 +269,7 @@ body {
   align-items: start;
 }
 
-/* Default Layout: Split Bento */
+/* Fixed Split Bento Layout */
 .bento-tile[data-tile="source"] {
   grid-column: 1 / span 6;
   grid-row: 1;
@@ -321,37 +285,6 @@ body {
 .bento-tile[data-tile="history"] {
   grid-column: 1 / -1;
   grid-row: 3;
-}
-
-/* Focus Mode: Calibrate ROI (Full-width Source + ROI) */
-#main-workspace[data-layout="calibrate"] .bento-tile[data-tile="source"] {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-#main-workspace[data-layout="calibrate"] .bento-tile[data-tile="roi"] {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-#main-workspace[data-layout="calibrate"] .bento-tile[data-tile="monitor"] {
-  display: none;
-}
-#main-workspace[data-layout="calibrate"] .bento-tile[data-tile="history"] {
-  grid-column: 1 / -1;
-  grid-row: 3;
-}
-
-/* Focus Mode: Monitor (Full-width Output + Telemetry) */
-#main-workspace[data-layout="monitor"] .bento-tile[data-tile="source"],
-#main-workspace[data-layout="monitor"] .bento-tile[data-tile="roi"] {
-  display: none;
-}
-#main-workspace[data-layout="monitor"] .bento-tile[data-tile="monitor"] {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-#main-workspace[data-layout="monitor"] .bento-tile[data-tile="history"] {
-  grid-column: 1 / -1;
-  grid-row: 2;
 }
 
 /* Bento Tile Surface */
@@ -1078,8 +1011,6 @@ progress::-moz-progress-bar { background: var(--accent); }
 @media (max-width: 480px) {
   .options-grid { grid-template-columns: 1fr; }
   .action-bar { flex-direction: column; }
-  .segmented-control { width: 100%; }
-  .segment-btn { flex: 1; text-align: center; }
 }
 
 /* Reduced Motion Respect */

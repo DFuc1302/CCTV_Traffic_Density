@@ -33,7 +33,7 @@ def normalize_origin(value: str) -> str:
     port = parsed.port
     host = parsed.hostname
     if parsed.scheme not in {"http", "https"} or not host or ":" in host:
-        raise ValueError(f"Origin không hợp lệ: {value!r}")
+        raise ValueError(f"Invalid origin: {value!r}")
     default = 80 if parsed.scheme == "http" else 443
     suffix = "" if port in {None, default} else f":{port}"
     return f"{parsed.scheme}://{host}{suffix}"
@@ -56,7 +56,7 @@ def require_trusted_origin(request: Request) -> None:
     if origin is None:
         return
     if origin not in getattr(request.app.state, "trusted_origins", ()):
-        raise HTTPException(status_code=403, detail="Chỉ cho phép thao tác từ giao diện ứng dụng cục bộ.")
+        raise HTTPException(status_code=403, detail="Actions are only permitted from the local application UI.")
 
 
 class SecurityHeadersMiddleware:

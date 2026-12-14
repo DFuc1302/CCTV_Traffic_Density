@@ -41,11 +41,11 @@ def probe_video(path: Path | str) -> VideoInfo:
     """Inspect source video dimensions, FPS, and duration without modifying it."""
     video_path = Path(path)
     if not video_path.is_file():
-        raise FileNotFoundError(f"Không tìm thấy video: {video_path}")
+        raise FileNotFoundError(f"Video not found: {video_path}")
 
     with av.open(str(video_path), mode="r") as container:
         if not container.streams.video:
-            raise ValueError("File không có luồng video hợp lệ.")
+            raise ValueError("File does not contain a valid video stream.")
         stream = container.streams.video[0]
         width = int(stream.width or 0)
         height = int(stream.height or 0)
@@ -84,7 +84,7 @@ def extract_frame_jpeg(
     """Extract a single JPEG preview frame at `second` for ROI drawing."""
     video_path = Path(path)
     if not video_path.is_file():
-        raise FileNotFoundError(f"Không tìm thấy video: {video_path}")
+        raise FileNotFoundError(f"Video not found: {video_path}")
 
     target_sec = max(0.0, float(second))
     chosen: Image.Image | None = None
@@ -109,7 +109,7 @@ def extract_frame_jpeg(
     if chosen is None:
         with av.open(str(video_path), mode="r") as container:
             if not container.streams.video:
-                raise ValueError("File không có luồng video hợp lệ.")
+                raise ValueError("File does not contain a valid video stream.")
             stream = container.streams.video[0]
             stream.codec_context.thread_count = 2
             origin: int | None = None
@@ -142,7 +142,7 @@ def extract_frame_jpeg(
                 chosen = last_img
 
     if chosen is None:
-        raise ValueError("Không thể giải mã khung hình từ video này.")
+        raise ValueError("Unable to decode any frames from this video.")
 
     try:
         if chosen.width > max_width:
@@ -169,7 +169,7 @@ def _iter_video_frames(
 
     with av.open(str(video_path), mode="r") as container:
         if not container.streams.video:
-            raise ValueError("File không có luồng video hợp lệ.")
+            raise ValueError("File does not contain a valid video stream.")
         stream = container.streams.video[0]
         stream.codec_context.thread_count = 2
 
@@ -275,14 +275,14 @@ def process_video(
                 if not pending:
                     return
                 if cancel_event is not None and cancel_event.is_set():
-                    raise CancelledError("Đã hủy tác vụ theo yêu cầu người dùng.")
+                    raise CancelledError("Job cancelled by user.")
 
                 imgs = [item[4] for item in pending]
                 boxes_batch = active_tracker.detect_batch(imgs)
 
                 for (ordinal, stamp, pts, base, img), boxes in zip(pending, boxes_batch):
                     if cancel_event is not None and cancel_event.is_set():
-                        raise CancelledError("Đã hủy tác vụ theo yêu cầu người dùng.")
+                        raise CancelledError("Job cancelled by user.")
                     raw_dets = active_tracker.track_frame(img, boxes)
                     metrics = counter.update(ordinal, stamp, raw_dets)
                     annotated = render_frame(
@@ -333,7 +333,7 @@ def process_video(
                 pending.clear()
 
             if out_stream is None or written == 0:
-                raise ValueError("Không có khung hình nào được xử lý trong khoảng thời gian đã chọn.")
+                raise ValueError("No frames were processed within the selected time range.")
 
             for packet in out_stream.encode():
                 out_container.mux(packet)

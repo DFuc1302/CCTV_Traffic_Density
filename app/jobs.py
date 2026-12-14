@@ -25,11 +25,11 @@ def sanitize_filename(name: str) -> str:
     base = Path(name).name.strip()
     cleaned = SAFE_NAME_RE.sub("_", base).strip("._")
     if not cleaned:
-        raise ValueError("Tên file video không hợp lệ.")
+        raise ValueError("Invalid video filename.")
     ext = Path(cleaned).suffix.lower()
     if ext not in ALLOWED_VIDEO_EXTS:
         raise ValueError(
-            f"Định dạng '{ext or 'trống'}' không được hỗ trợ. Dùng: {', '.join(sorted(ALLOWED_VIDEO_EXTS))}."
+            f"Unsupported format '{ext or 'none'}'. Supported: {', '.join(sorted(ALLOWED_VIDEO_EXTS))}."
         )
     return cleaned[:120]
 
@@ -69,7 +69,7 @@ class JobManager:
                 job_id = str(data.get("job_id") or meta_file.parent.name)
                 if data.get("status") in {"queued", "running"}:
                     data["status"] = "interrupted"
-                    data["error"] = "Server đã khởi động lại khi tác vụ chưa hoàn tất."
+                    data["error"] = "Server restarted before the job completed."
                 self._jobs[job_id] = data
             except Exception:
                 continue
@@ -136,21 +136,21 @@ class JobManager:
     def resolve_video_path(self, video_key: str) -> Path:
         """Resolve a 'demo/<name>' or 'upload/<name>' key safely without path traversal."""
         if "/" not in video_key:
-            raise FileNotFoundError("Khóa video không hợp lệ.")
+            raise FileNotFoundError("Invalid video key.")
         prefix, name = video_key.split("/", 1)
         if Path(name).name != name or name in {".", ".."}:
-            raise ValueError("Tên file không hợp lệ.")
+            raise ValueError("Invalid filename.")
 
         if prefix == "demo":
             root = self.demo_dir
         elif prefix == "upload":
             root = self.uploads_dir
         else:
-            raise ValueError("Nguồn video không hợp lệ.")
+            raise ValueError("Invalid video source.")
 
         target = (root / name).resolve()
         if target.parent != root.resolve() or not target.is_file():
-            raise FileNotFoundError(f"Không tìm thấy video: {video_key}")
+            raise FileNotFoundError(f"Video not found: {video_key}")
         return target
 
     def save_upload(self, filename: str, stream_chunks) -> dict[str, Any]:
@@ -168,10 +168,10 @@ class JobManager:
                 for chunk in stream_chunks:
                     written += len(chunk)
                     if written > MAX_UPLOAD_BYTES:
-                        raise ValueError("File vượt quá giới hạn tối đa 1 GiB.")
+                        raise ValueError("File exceeds maximum upload limit of 1 GiB.")
                     handle.write(chunk)
             if written == 0:
-                raise ValueError("File upload rỗng.")
+                raise ValueError("Uploaded file is empty.")
             tmp.replace(target)
             info = probe_video(target)
         except Exception:
@@ -229,11 +229,11 @@ class JobManager:
         video_path = self.resolve_video_path(video_key)
         clean_poly = validate_polygon(polygon)
         if not 320 <= int(output_width) <= 1920 or int(output_width) % 2 != 0:
-            raise ValueError("Chiều rộng output phải là số chẵn trong khoảng 320..1920.")
+            raise ValueError("Output width must be an even integer between 320 and 1920.")
 
         with self._lock:
             if self._active_job_id is not None:
-                raise RuntimeError("Đang có một video khác đang xử lý. Vui lòng chờ hoặc hủy tác vụ hiện tại.")
+                raise RuntimeError("Another video is currently processing. Please wait or cancel the active job.")
 
             job_id = f"job-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
             job_dir = self.jobs_dir / job_id
@@ -359,23 +359,23 @@ class JobManager:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
-                raise FileNotFoundError("Không tìm thấy tác vụ.")
+                raise FileNotFoundError("Job not found.")
             if self._active_job_id == job_id and self._cancel_event is not None:
                 self._cancel_event.set()
             return dict(job)
 
     def job_video_path(self, job_id: str) -> Path:
         if Path(job_id).name != job_id:
-            raise ValueError("ID tác vụ không hợp lệ.")
+            raise ValueError("Invalid job ID.")
         path = (self.jobs_dir / job_id / "output.mp4").resolve()
         if not path.is_file():
-            raise FileNotFoundError("Video output chưa sẵn sàng hoặc không tồn tại.")
+            raise FileNotFoundError("Output video is not ready or does not exist.")
         return path
 
     def job_summary_path(self, job_id: str) -> Path:
         if Path(job_id).name != job_id:
-            raise ValueError("ID tác vụ không hợp lệ.")
+            raise ValueError("Invalid job ID.")
         path = (self.jobs_dir / job_id / "summary.json").resolve()
         if not path.is_file():
-            raise FileNotFoundError("File báo cáo JSON chưa tồn tại.")
+            raise FileNotFoundError("JSON summary report does not exist.")
         return path

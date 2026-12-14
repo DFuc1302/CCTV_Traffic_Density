@@ -30,59 +30,59 @@ def _parse_roi_arg(roi_str: str | None, roi_file: Path | None) -> list[tuple[flo
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Nhận diện 5 loại phương tiện, đo mật độ ROI và embed kết quả lên video MP4."
+        description="Detect 5 vehicle classes, measure ROI traffic density, and embed results into MP4 video."
     )
-    parser.add_argument("--video", required=True, type=Path, help="Đường dẫn video đầu vào.")
+    parser.add_argument("--video", required=True, type=Path, help="Input video file path.")
     parser.add_argument(
         "--output",
         required=True,
         type=Path,
-        help="Đường dẫn file video MP4 output đã embed kết quả.",
+        help="Output embedded MP4 video file path.",
     )
     parser.add_argument(
         "--summary",
         type=Path,
         default=None,
-        help="Đường dẫn file JSON thống kê (mặc định: cùng tên với --output, đuôi .json).",
+        help="JSON statistics report path (default: same stem as --output with .json extension).",
     )
     parser.add_argument(
         "--roi",
         type=str,
         default=None,
-        help="Đa giác ROI chuẩn hóa dạng 'x1,y1;x2,y2;x3,y3;...' (0..1). Mặc định: toàn khung hình.",
+        help="Normalized ROI polygon as 'x1,y1;x2,y2;x3,y3;...' (0..1). Default: full frame.",
     )
     parser.add_argument(
         "--roi-file",
         type=Path,
         default=None,
-        help="File JSON chứa danh sách đỉnh [[x, y], ...] hoặc {\"polygon\": [...]}.",
+        help="JSON file containing polygon vertices [[x, y], ...] or {\"polygon\": [...]}.",
     )
-    parser.add_argument("--weights", type=Path, default=None, help="File weights YOLOv8 (.pt).")
+    parser.add_argument("--weights", type=Path, default=None, help="YOLOv8 weights file (.pt).")
     parser.add_argument(
         "--device",
         choices=("auto", "cuda", "cpu"),
         default="auto",
-        help="Thiết bị chạy YOLO (mặc định: auto).",
+        help="Inference device for YOLO (default: auto).",
     )
-    parser.add_argument("--conf", type=float, default=0.25, help="Ngưỡng confidence (mặc định: 0.25).")
-    parser.add_argument("--start", type=float, default=0.0, help="Giây bắt đầu xử lý.")
+    parser.add_argument("--conf", type=float, default=0.25, help="Confidence threshold (default: 0.25).")
+    parser.add_argument("--start", type=float, default=0.0, help="Start timestamp in seconds.")
     parser.add_argument(
         "--duration",
         type=float,
         default=None,
-        help="Thời lượng xử lý (giây). Bỏ trống để xử lý hết video.",
+        help="Processing duration in seconds. Leave empty to process the full video.",
     )
     parser.add_argument(
         "--fps",
         type=float,
         default=None,
-        help="Giới hạn FPS lấy mẫu (ví dụ 5 hoặc 10 để nhanh hơn). Bỏ trống = native FPS.",
+        help="Optional target sampling FPS (e.g. 5 or 10 for faster processing). Default: native FPS.",
     )
-    parser.add_argument("--width", type=int, default=960, help="Chiều rộng video output (số chẵn).")
+    parser.add_argument("--width", type=int, default=960, help="Output video width (even integer).")
     parser.add_argument(
         "--hide-outside",
         action="store_true",
-        help="Chỉ vẽ bounding box cho xe nằm trong vùng ROI.",
+        help="Only draw bounding boxes for vehicles inside the ROI.",
     )
 
     args = parser.parse_args(argv)
@@ -94,8 +94,8 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"\r[{done}/{total}] t={metrics.timestamp_sec:5.1f}s | "
                 f"ROI={metrics.occupancy*100:4.1f}% | "
-                f"Trong ROI={metrics.in_roi_total:2d} | "
-                f"Đã qua={metrics.unique_total:3d}",
+                f"In ROI={metrics.in_roi_total:2d} | "
+                f"Passed={metrics.unique_total:3d}",
                 end="",
                 flush=True,
             )

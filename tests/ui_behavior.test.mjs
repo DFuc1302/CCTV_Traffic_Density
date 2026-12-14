@@ -96,24 +96,9 @@ function createMockElement(id, attrs = {}) {
 
 function loadAppInSandbox() {
   const elements = new Map();
-  const radioButtons = ["split", "calibrate", "monitor"].map((mode) => {
-    const btn = createMockElement(`layout-${mode}`, {
-      tagName: "BUTTON",
-      dataset: { layout: mode },
-      attributes: {
-        role: "radio",
-        "data-layout": mode,
-        "aria-checked": mode === "split" ? "true" : "false",
-      },
-    });
-    elements.set(btn.id, btn);
-    return btn;
-  });
 
   const mainWorkspace = createMockElement("main-workspace", {
     tagName: "MAIN",
-    dataset: { layout: "split" },
-    attributes: { "data-layout": "split" },
   });
   elements.set("main-workspace", mainWorkspace);
 
@@ -139,8 +124,7 @@ function loadAppInSandbox() {
   const document = {
     activeElement: null,
     getElementById: getById,
-    querySelectorAll(selector) {
-      if (selector.includes("data-layout")) return radioButtons;
+    querySelectorAll() {
       return [];
     },
     createElement(tag) {
@@ -184,6 +168,7 @@ function loadAppInSandbox() {
     updateConfigSummary,
     updateStepper,
     state,
+    CLASS_META,
     setWorkspaceLayout: typeof setWorkspaceLayout === "function" ? setWorkspaceLayout : null,
   };`;
 
@@ -193,42 +178,15 @@ function loadAppInSandbox() {
     elements,
     getById,
     mainWorkspace,
-    radioButtons,
   };
 }
 
-test("setWorkspaceLayout updates main-workspace data-layout and aria-checked states", () => {
-  const { exports, mainWorkspace, radioButtons } = loadAppInSandbox();
-  assert.equal(
-    typeof exports.setWorkspaceLayout,
-    "function",
-    "setWorkspaceLayout must be defined in static/app.js"
-  );
-
-  exports.setWorkspaceLayout("calibrate");
-  assert.equal(mainWorkspace.getAttribute("data-layout"), "calibrate");
-  assert.equal(radioButtons[0].getAttribute("aria-checked"), "false");
-  assert.equal(radioButtons[1].getAttribute("aria-checked"), "true");
-  assert.equal(radioButtons[2].getAttribute("aria-checked"), "false");
-
-  exports.setWorkspaceLayout("monitor");
-  assert.equal(mainWorkspace.getAttribute("data-layout"), "monitor");
-  assert.equal(radioButtons[2].getAttribute("aria-checked"), "true");
+test("single fixed layout: setWorkspaceLayout is removed", () => {
+  const { exports } = loadAppInSandbox();
+  assert.equal(exports.setWorkspaceLayout, null);
 });
 
-test("ArrowRight and ArrowLeft keyboard navigation cycles workspace layout modes", () => {
-  const { mainWorkspace, radioButtons } = loadAppInSandbox();
-  radioButtons[0].dispatchEvent("keydown", { key: "ArrowRight" });
-  assert.equal(mainWorkspace.getAttribute("data-layout"), "calibrate");
-
-  radioButtons[1].dispatchEvent("keydown", { key: "ArrowRight" });
-  assert.equal(mainWorkspace.getAttribute("data-layout"), "monitor");
-
-  radioButtons[2].dispatchEvent("keydown", { key: "ArrowLeft" });
-  assert.equal(mainWorkspace.getAttribute("data-layout"), "calibrate");
-});
-
-test("formatClock and updateConfigSummary produce expected telemetry strings", () => {
+test("formatClock and updateConfigSummary produce English telemetry strings", () => {
   const { exports, getById } = loadAppInSandbox();
   assert.equal(exports.formatClock(0), "00:00.0");
   assert.equal(exports.formatClock(75.5), "01:15.5");
@@ -236,6 +194,28 @@ test("formatClock and updateConfigSummary produce expected telemetry strings", (
   exports.updateConfigSummary();
   assert.equal(
     getById("config-summary-pill").textContent,
-    "0s · 15s · FPS gốc · 960px"
+    "0s · 15s · Native FPS · 960px"
   );
+});
+
+test("CLASS_META uses English labels for all 5 vehicle classes", () => {
+  const { exports } = loadAppInSandbox();
+  assert.deepEqual(
+    Array.from(exports.CLASS_META, (c) => c.label),
+    ["Motorcycle", "Car", "Truck", "Bus", "Bicycle"]
+  );
+});
+
+test("updateStepper highlights steps based on video, ROI, and result state", () => {
+  const { exports, getById } = loadAppInSandbox();
+  exports.state.selectedVideo = { video_key: "demo/sample.mp4" };
+  exports.state.polygon = [
+    [0.1, 0.2],
+    [0.9, 0.2],
+    [0.9, 0.9],
+  ];
+  exports.updateStepper(false);
+  assert.equal(getById("step-1").classList.contains("done"), true);
+  assert.equal(getById("step-2").classList.contains("done"), true);
+  assert.equal(getById("step-3").classList.contains("active"), true);
 });

@@ -1,4 +1,4 @@
-"""UI contract, accessibility, CSP, and Swiss Technical Bento structure tests.
+"""UI contract, accessibility, CSP, English-only copy, and locked Bento Split layout tests.
 
 Uses only the Python standard library so it runs in any environment without
 requiring OpenCV, PyAV, or PyTorch.
@@ -16,6 +16,11 @@ STATIC_DIR = REPO_ROOT / "static"
 INDEX_HTML = STATIC_DIR / "index.html"
 STYLE_CSS = STATIC_DIR / "style.css"
 APP_JS = STATIC_DIR / "app.js"
+
+VIETNAMESE_DIACRITICS_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+    r"ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẨẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]"
+)
 
 # All existing DOM IDs that app.js and the backend flow depend on.
 REQUIRED_IDS = {
@@ -166,36 +171,42 @@ class TestUiRedesign(unittest.TestCase):
             f"Expected bento tiles source/roi/monitor/history, got {sorted(tiles)}",
         )
 
-    def test_workspace_layout_segmented_control_accessibility(self) -> None:
+    def test_single_fixed_layout_no_switcher(self) -> None:
         radiogroups = [
             attrs
             for _, attrs in self.dom.elements
             if attrs.get("role") == "radiogroup"
         ]
-        self.assertGreaterEqual(
-            len(radiogroups),
-            1,
-            "Expected a role='radiogroup' segmented control for workspace layout",
+        self.assertEqual(
+            radiogroups,
+            [],
+            "Expected layout switcher radiogroup to be removed for single fixed layout",
         )
 
-        radios = [
+        layout_radios = [
             attrs
             for _, attrs in self.dom.elements
-            if attrs.get("role") == "radio" and attrs.get("data-layout")
+            if attrs.get("data-layout") is not None
         ]
-        modes = {r.get("data-layout") for r in radios}
         self.assertEqual(
-            modes,
-            {"split", "calibrate", "monitor"},
-            f"Expected layout radio modes split/calibrate/monitor, got {sorted(modes)}",
+            layout_radios,
+            [],
+            "Expected no data-layout attributes in HTML for single locked layout",
         )
-        checked = [r for r in radios if r.get("aria-checked") == "true"]
-        self.assertEqual(
-            len(checked),
-            1,
-            "Exactly one layout radio must have aria-checked='true' initially",
-        )
-        self.assertEqual(checked[0].get("data-layout"), "split")
+        self.assertNotIn('data-layout="calibrate"', self.css)
+        self.assertNotIn('data-layout="monitor"', self.css)
+        self.assertNotIn("setWorkspaceLayout", self.js)
+
+    def test_english_only_ui_copy(self) -> None:
+        html_tags = [attrs for tag, attrs in self.dom.elements if tag == "html"]
+        self.assertEqual(len(html_tags), 1)
+        self.assertEqual(html_tags[0].get("lang"), "en", "Expected <html lang='en'>")
+
+        for label, content in (("index.html", self.html), ("style.css", self.css), ("app.js", self.js)):
+            self.assertIsNone(
+                VIETNAMESE_DIACRITICS_RE.search(content),
+                f"Expected English-only copy in static/{label}, found Vietnamese diacritics",
+            )
 
     def test_swiss_technical_bento_css_tokens_and_grid(self) -> None:
         self.assertIn("--bento-gap:", self.css, "Expected --bento-gap design token in style.css")
@@ -206,16 +217,6 @@ class TestUiRedesign(unittest.TestCase):
             "Expected .bento-grid to use an explicit 12-column Swiss grid",
         )
         self.assertIn(
-            'data-layout="calibrate"',
-            self.css,
-            "Expected CSS layout rules for data-layout='calibrate'",
-        )
-        self.assertIn(
-            'data-layout="monitor"',
-            self.css,
-            "Expected CSS layout rules for data-layout='monitor'",
-        )
-        self.assertIn(
             "prefers-reduced-motion",
             self.css,
             "Expected prefers-reduced-motion accessibility media query",
@@ -224,18 +225,6 @@ class TestUiRedesign(unittest.TestCase):
             ":focus-visible",
             self.css,
             "Expected :focus-visible keyboard focus styling",
-        )
-
-    def test_js_wires_layout_switcher(self) -> None:
-        self.assertIn(
-            "setWorkspaceLayout",
-            self.js,
-            "Expected setWorkspaceLayout handler in static/app.js",
-        )
-        self.assertRegex(
-            self.js,
-            r"ArrowRight|ArrowLeft",
-            "Expected keyboard arrow navigation for the layout segmented control",
         )
 
 
