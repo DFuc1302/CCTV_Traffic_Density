@@ -97,9 +97,11 @@ async function loadPreviewFrame() {
   const url = `/api/videos/${video.video_key}/frame?second=${encodeURIComponent(sec)}`;
   const res = await fetch(url);
   if (!res.ok) {
-    showError("Không thể trích ảnh xem trước từ video này.");
+    const err = await res.json().catch(() => ({}));
+    showError(err.detail || "Không thể trích ảnh xem trước từ video này.");
     return;
   }
+  showError("");
   const blobUrl = URL.createObjectURL(await res.blob());
   try {
     const img = new Image();

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 import av
+import cv2
 from PIL import Image
 
 from core.renderer import render_frame
@@ -88,42 +89,57 @@ def extract_frame_jpeg(
     target_sec = max(0.0, float(second))
     chosen: Image.Image | None = None
 
-    with av.open(str(video_path), mode="r") as container:
-        if not container.streams.video:
-            raise ValueError("File không có luồng video hợp lệ.")
-        stream = container.streams.video[0]
-        stream.codec_context.thread_count = 2
+    # Primary fast path: OpenCV handles raw CCTV .mov seeks cleanly without PyAV InvalidDataError.
+    cap = cv2.VideoCapture(str(video_path))
+    try:
+        if cap.isOpened():
+            if target_sec > 0:
+                cap.set(cv2.CAP_PROP_POS_MSEC, target_sec * 1000.0)
+            ok, bgr = cap.read()
+            if not ok and target_sec > 0:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, bgr = cap.read()
+            if ok and bgr is not None:
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                chosen = Image.fromarray(rgb)
+    finally:
+        cap.release()
 
-        if target_sec > 0 and stream.time_base is not None:
-            try:
-                seek_pts = int(target_sec / float(stream.time_base))
-                container.seek(seek_pts, stream=stream, backward=True, any_frame=False)
-            except Exception:
-                pass
-
-        origin: int | None = None
-        last_img: Image.Image | None = None
-        for frame in container.decode(video=0):
-            if frame.pts is not None and frame.time_base is not None:
-                if origin is None and target_sec == 0:
-                    origin = frame.pts
-                stamp = (
-                    float((frame.pts - origin) * frame.time_base)
-                    if origin is not None
-                    else float(frame.pts * frame.time_base)
-                )
-            else:
-                stamp = target_sec
-            img = frame.to_image()
-            if last_img is not None:
-                last_img.close()
-            last_img = img
-            if stamp >= target_sec - 0.05:
-                chosen = img
-                last_img = None
-                break
-        if chosen is None:
-            chosen = last_img
+    # Fallback path: sequential PyAV decode skipping any corrupt packets.
+    if chosen is None:
+        with av.open(str(video_path), mode="r") as container:
+            if not container.streams.video:
+                raise ValueError("File không có luồng video hợp lệ.")
+            stream = container.streams.video[0]
+            stream.codec_context.thread_count = 2
+            origin: int | None = None
+            last_img: Image.Image | None = None
+            for packet in container.demux(stream):
+                if packet.dts is None:
+                    continue
+                try:
+                    frames = packet.decode()
+                except av.error.InvalidDataError:
+                    continue
+                for frame in frames:
+                    if frame.pts is not None and frame.time_base is not None:
+                        if origin is None:
+                            origin = int(frame.pts)
+                        stamp = float((int(frame.pts) - origin) * frame.time_base)
+                    else:
+                        stamp = target_sec
+                    img = frame.to_image()
+                    if last_img is not None:
+                        last_img.close()
+                    last_img = img
+                    if stamp >= target_sec - 0.05:
+                        chosen = img
+                        last_img = None
+                        break
+                if chosen is not None:
+                    break
+            if chosen is None:
+                chosen = last_img
 
     if chosen is None:
         raise ValueError("Không thể giải mã khung hình từ video này.")
