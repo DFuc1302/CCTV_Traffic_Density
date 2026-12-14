@@ -34,7 +34,42 @@ const state = {
   pollTimer: null,
   chartTimeline: [],
   chartHoverIdx: -1,
+  layoutMode: "split",
 };
+
+const LAYOUT_MODES = ["split", "calibrate", "monitor"];
+
+function setWorkspaceLayout(mode) {
+  const next = LAYOUT_MODES.includes(mode) ? mode : "split";
+  state.layoutMode = next;
+  const workspace = $("main-workspace");
+  if (workspace) workspace.setAttribute("data-layout", next);
+  const radios = Array.from(document.querySelectorAll('[role="radio"][data-layout]'));
+  radios.forEach((btn) => {
+    const active = btn.getAttribute("data-layout") === next;
+    btn.setAttribute("aria-checked", active ? "true" : "false");
+  });
+}
+
+function initLayoutSegmentedControl() {
+  const radios = Array.from(document.querySelectorAll('[role="radio"][data-layout]'));
+  radios.forEach((btn, idx) => {
+    btn.addEventListener("click", () => {
+      setWorkspaceLayout(btn.getAttribute("data-layout"));
+    });
+    btn.addEventListener("keydown", (ev) => {
+      if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+      ev.preventDefault();
+      const delta = ev.key === "ArrowRight" ? 1 : -1;
+      const target = radios[(idx + delta + radios.length) % radios.length];
+      if (!target) return;
+      setWorkspaceLayout(target.getAttribute("data-layout"));
+      if (typeof target.focus === "function") target.focus();
+    });
+  });
+}
+
+initLayoutSegmentedControl();
 
 const roiCanvas = $("roi-canvas");
 const roiCtx = roiCanvas.getContext("2d");
