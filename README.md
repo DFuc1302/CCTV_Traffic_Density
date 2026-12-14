@@ -6,13 +6,13 @@
 
 ## Demo sản phẩm
 
-[![Demo CCTV Traffic Density (tạo bằng Vimolabs)](docs/demo.gif)](https://vimolabs.net/xem/2e65268f-b9e1-406e-ab02-0917865272ad)
+[![Demo CCTV Traffic Density (tạo bằng Vimolabs)](docs/demo.gif)](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)
 
-> Xem bản video MP4 đầy đủ độ phân giải cao trên Vimolabs: **[Xem video demo HD →](https://vimolabs.net/xem/2e65268f-b9e1-406e-ab02-0917865272ad)**
+> Xem bản video MP4 đầy đủ có giọng đọc tiếng Việt & phụ đề trên Vimolabs: **[Xem video demo HD (0:51) →](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)**
 
-### Khung hình output thực tế (ROI + 5 loại phương tiện + HUD mật độ)
+### Khung hình output thực tế (ROI 5 đỉnh tùy chỉnh + 5 loại phương tiện + HUD mật độ)
 
-![Khung hình output thực tế với vùng ROI, bounding box 5 màu và bảng HUD mật độ](docs/preview.jpg)
+![Khung hình output thực tế với vùng ROI 5 đỉnh ôm sát làn đường, bounding box 5 màu và bảng HUD mật độ](docs/preview.jpg)
 
 ---
 
