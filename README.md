@@ -6,15 +6,15 @@ A streamlined single-pass CCTV traffic video processing application:
 
 ## Product Demo
 
-![End-to-end Web UI workflow: select video, draw 5-vertex ROI polygon, run GPU inference, inspect embedded MP4 and interactive density chart](docs/demo.gif)
+![End-to-end embedded output on N001-V002 night intersection: 4-vertex road-aligned ROI polygon, 5-class YOLOv8m + ByteTrack tracking, and live English HUD](docs/demo.gif)
 
-> Watch the full narrated HD walkthrough on Vimolabs: **[Watch HD Demo (0:51) →](https://vimolabs.net/xem/549094a7-5ac9-45c3-967a-ba43d1a865fd)**
+> Watch the full 1080p English presentation demo on Vimolabs (featuring live `N001-V002` ROI tracking, Operations Console walkthrough, and native English narration): **[Watch HD Classroom Demo (0:47) →](https://vimolabs.net/xem/954ae79c-cce5-43dd-88e4-9d036061d263)**
 
-### Operations Console & Sample Embedded Frame
+### Operations Console & Sample Embedded Frame (`N001-V002`)
 
-![CCTV Traffic Density Web UI Operations Console](docs/ui_console.png)
+![CCTV Traffic Density English Operations Console displaying N001-V002 4-vertex ROI, 25.7% mean occupancy, 56.6% peak density, and 172 passed vehicles](docs/ui_console.png)
 
-![Sample output frame with 5-vertex road-aligned ROI polygon, 5-color vehicle bounding boxes, and live density HUD](docs/preview.jpg)
+![Sample output frame from N001-V002 with 4-vertex lane-aligned ROI polygon, color-coded vehicle bounding boxes, and live English density HUD](docs/preview.jpg)
 
 ---
 
