@@ -45,6 +45,21 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+#dropzone-trigger:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 html { color-scheme: dark; }
 
 body {
@@ -918,13 +933,18 @@ progress::-moz-progress-bar { background: var(--accent); }
   cursor: pointer;
 }
 .chart-tooltip {
-  margin-top: 6px;
-  padding: 6px 9px;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+  padding: 5px 9px;
   border-radius: var(--r-sm);
-  background: var(--bg-elevated);
+  background: rgba(20, 26, 35, 0.94);
   border: 1px solid var(--border-strong);
   font-size: 11.5px;
   color: var(--text-primary);
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* Run History Bento Rail */

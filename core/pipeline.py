@@ -82,6 +82,8 @@ def extract_frame_jpeg(
     quality: int = 88,
 ) -> bytes:
     """Extract a single JPEG preview frame at `second` for ROI drawing."""
+    if isinstance(max_width, bool) or int(max_width) <= 0:
+        raise ValueError("max_width must be a positive integer.")
     video_path = Path(path)
     if not video_path.is_file():
         raise FileNotFoundError(f"Video not found: {video_path}")
@@ -224,19 +226,42 @@ def process_video(
     tracker: VehicleTracker | None = None,
 ) -> dict:
     """Run single-pass detection, tracking, ROI density measurement, and MP4 embedding."""
+    if (
+        isinstance(start_sec, bool)
+        or not math.isfinite(float(start_sec))
+        or float(start_sec) < 0.0
+    ):
+        raise ValueError("start_sec must be a finite number >= 0.")
+    if duration_sec is not None and (
+        isinstance(duration_sec, bool)
+        or not math.isfinite(float(duration_sec))
+        or float(duration_sec) <= 0.0
+    ):
+        raise ValueError("duration_sec must be a finite number > 0.")
+    if target_fps is not None and (
+        isinstance(target_fps, bool)
+        or not math.isfinite(float(target_fps))
+        or float(target_fps) <= 0.0
+    ):
+        raise ValueError("target_fps must be a finite number > 0.")
+    if isinstance(output_width, bool) or int(output_width) <= 0:
+        raise ValueError("output_width must be a positive integer.")
+
     source = Path(video_path)
     output_path = Path(output_mp4)
+    if summary_json is not None and Path(summary_json).resolve() == output_path.resolve():
+        raise ValueError("summary_json path must not match output_mp4.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     clean_polygon = validate_polygon(polygon)
 
     info = probe_video(source)
-    start = max(0.0, float(start_sec))
+    start = float(start_sec)
     effective_duration = (
         float(duration_sec)
-        if (duration_sec is not None and duration_sec > 0)
+        if duration_sec is not None
         else max(0.0, info.duration_sec - start)
     )
-    eff_fps = float(target_fps) if (target_fps and target_fps > 0) else info.fps
+    eff_fps = float(target_fps) if target_fps is not None else info.fps
     estimated_total = max(1, round(effective_duration * min(eff_fps, info.fps)))
 
     owns_tracker = tracker is None
@@ -247,6 +272,8 @@ def process_video(
         frame_rate=min(eff_fps, info.fps),
         batch_size=batch_size,
     )
+    if not owns_tracker and hasattr(active_tracker, "reset"):
+        active_tracker.reset()
 
     roi_engine = RasterROI(clean_polygon, info.width, info.height)
     counter = TrafficCounter(roi_engine)
@@ -359,7 +386,7 @@ def process_video(
         "start_sec": start,
         "duration_sec": duration_sec,
         "target_fps": target_fps,
-        "output_width": output_width,
+        "output_width": out_stream.width,
         "roi_polygon": [[round(x, 5), round(y, 5)] for x, y in clean_polygon],
         "elapsed_sec": elapsed,
         "processing_fps": round(written / elapsed, 2) if elapsed > 0 else 0.0,

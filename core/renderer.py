@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import math
 from pathlib import Path
 from typing import Sequence
 
@@ -37,8 +38,11 @@ def _load_font(size: int) -> tuple[ImageFont.ImageFont, bool]:
 
 
 def _format_timestamp(seconds: float) -> str:
-    mins = int(seconds // 60)
-    secs = seconds - mins * 60
+    if not math.isfinite(seconds) or seconds < 0.0:
+        seconds = 0.0
+    tenths = round(seconds * 10)
+    mins, rem_tenths = divmod(tenths, 600)
+    secs = rem_tenths / 10.0
     return f"{mins:02d}:{secs:04.1f}"
 
 
@@ -90,15 +94,27 @@ def render_frame(
     draw_ov.text((rx + 7, ry + 2), "ROI", fill=(255, 255, 255, 255), font=font_tag)
 
     # 2. Draw vehicle bounding boxes (outside first so inside-ROI boxes stay on top).
-    ordered = sorted(metrics.detections, key=lambda d: (d.in_roi, d.confidence))
+    ordered = sorted(
+        metrics.detections,
+        key=lambda d: (d.in_roi, d.confidence if math.isfinite(d.confidence) else -1.0),
+    )
     for det in ordered:
         if not det.in_roi and not show_outside:
             continue
+        if len(det.bbox) != 4:
+            continue
+        bx1, by1, bx2, by2 = det.bbox
+        if (
+            not all(math.isfinite(float(v)) for v in (bx1, by1, bx2, by2))
+            or bx2 <= bx1
+            or by2 <= by1
+        ):
+            continue
         color = CLASS_COLORS_RGB.get(det.label, (255, 255, 255))
-        x1 = det.bbox[0] * (w - 1)
-        y1 = det.bbox[1] * (h - 1)
-        x2 = det.bbox[2] * (w - 1)
-        y2 = det.bbox[3] * (h - 1)
+        x1 = bx1 * (w - 1)
+        y1 = by1 * (h - 1)
+        x2 = bx2 * (w - 1)
+        y2 = by2 * (h - 1)
 
         if det.in_roi:
             line_w = max(2, round(2.5 * scale))
@@ -151,8 +167,10 @@ def render_frame(
     )
 
     y_cur = py1 + pad
-    pct = metrics.occupancy * 100.0
-    dens_rgb = _density_color(metrics.occupancy)
+    raw_occ = float(metrics.occupancy)
+    occupancy = max(0.0, min(1.0, raw_occ)) if math.isfinite(raw_occ) else 0.0
+    pct = occupancy * 100.0
+    dens_rgb = _density_color(occupancy)
     header_lbl = "ROI Density"
     draw_ov.text(
         (px1 + pad, y_cur),
@@ -178,7 +196,7 @@ def render_frame(
         radius=4,
         fill=(255, 255, 255, 36),
     )
-    fill_w = max(0, min(bar_w, round(bar_w * metrics.occupancy)))
+    fill_w = max(0, min(bar_w, round(bar_w * occupancy)))
     if fill_w > 0:
         draw_ov.rounded_rectangle(
             (px1 + pad, bar_y, px1 + pad + fill_w, bar_y + bar_h),

@@ -29,10 +29,22 @@ CSP = (
 
 
 def normalize_origin(value: str) -> str:
-    parsed = urlsplit(value.strip())
+    stripped = value.strip()
+    parsed = urlsplit(stripped)
     port = parsed.port
     host = parsed.hostname
-    if parsed.scheme not in {"http", "https"} or not host or ":" in host:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not host
+        or ":" in host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+        or "?" in stripped
+        or "#" in stripped
+    ):
         raise ValueError(f"Invalid origin: {value!r}")
     default = 80 if parsed.scheme == "http" else 443
     suffix = "" if port in {None, default} else f":{port}"
@@ -45,7 +57,17 @@ def resolve_trusted_origins(explicit: tuple[str, ...] | None = None) -> tuple[st
         if configured:
             explicit = tuple(item for item in configured.split(",") if item.strip())
         else:
-            port = int(os.getenv("TRAFFIC_PORT", str(DEFAULT_PORT)))
+            raw_port = os.getenv("TRAFFIC_PORT", str(DEFAULT_PORT)).strip()
+            try:
+                port = int(raw_port)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid TRAFFIC_PORT {raw_port!r}: must be an integer between 1 and 65535."
+                ) from exc
+            if not 1 <= port <= 65535:
+                raise ValueError(
+                    f"Invalid TRAFFIC_PORT {raw_port!r}: must be an integer between 1 and 65535."
+                )
             explicit = tuple(f"http://{host}:{port}" for host in DEFAULT_HOSTS)
     return tuple(dict.fromkeys(normalize_origin(item) for item in explicit))
 
@@ -55,7 +77,14 @@ def require_trusted_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     if origin is None:
         return
-    if origin not in getattr(request.app.state, "trusted_origins", ()):
+    try:
+        normalized = normalize_origin(origin)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Actions are only permitted from the local application UI.",
+        ) from exc
+    if normalized not in getattr(request.app.state, "trusted_origins", ()):
         raise HTTPException(status_code=403, detail="Actions are only permitted from the local application UI.")
 
 

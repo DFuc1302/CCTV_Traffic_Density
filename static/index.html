@@ -82,7 +82,7 @@
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
             <span>Upload Video</span>
-            <input id="video-upload" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" hidden />
+            <input id="video-upload" class="sr-only" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" />
           </label>
         </div>
 
@@ -187,7 +187,7 @@
             </label>
             <label class="field">
               <span>Duration (blank = full)</span>
-              <input id="opt-duration" type="number" inputmode="numeric" min="1" step="1" placeholder="Full video" value="15" />
+              <input id="opt-duration" type="number" inputmode="numeric" min="0.1" max="7200" step="any" placeholder="Full video" value="15" />
             </label>
             <label class="field">
               <span>Sampling Rate</span>
@@ -207,7 +207,7 @@
             </label>
             <label class="field">
               <span>Confidence (Conf)</span>
-              <input id="opt-conf" type="number" inputmode="decimal" min="0.1" max="0.9" step="0.05" value="0.25" />
+              <input id="opt-conf" type="number" inputmode="decimal" min="0.05" max="0.95" step="0.05" value="0.25" />
             </label>
             <label class="field">
               <span>Compute Device</span>

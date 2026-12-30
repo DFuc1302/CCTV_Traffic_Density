@@ -14,7 +14,12 @@ from core.roi import full_frame_polygon, validate_polygon
 def _parse_roi_arg(roi_str: str | None, roi_file: Path | None) -> list[tuple[float, float]]:
     if roi_file is not None:
         data = json.loads(roi_file.read_text(encoding="utf-8-sig"))
-        points = data["polygon"] if isinstance(data, dict) else data
+        if isinstance(data, dict):
+            if "polygon" not in data:
+                raise ValueError("ROI JSON object must contain a 'polygon' key.")
+            points = data["polygon"]
+        else:
+            points = data
         return validate_polygon(points)
     if roi_str:
         points = []
@@ -22,8 +27,18 @@ def _parse_roi_arg(roi_str: str | None, roi_file: Path | None) -> list[tuple[flo
             pair = pair.strip()
             if not pair:
                 continue
-            x_s, y_s = pair.split(",")
-            points.append((float(x_s.strip()), float(y_s.strip())))
+            parts = [p.strip() for p in pair.split(",")]
+            if len(parts) != 2:
+                raise ValueError(
+                    f"Invalid ROI vertex {pair!r}; expected 'x,y' coordinates."
+                )
+            try:
+                x, y = float(parts[0]), float(parts[1])
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid ROI vertex {pair!r}; coordinates must be numeric values."
+                ) from exc
+            points.append((x, y))
         return validate_polygon(points)
     return full_frame_polygon()
 
@@ -45,13 +60,14 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="JSON statistics report path (default: same stem as --output with .json extension).",
     )
-    parser.add_argument(
+    roi_group = parser.add_mutually_exclusive_group()
+    roi_group.add_argument(
         "--roi",
         type=str,
         default=None,
         help="Normalized ROI polygon as 'x1,y1;x2,y2;x3,y3;...' (0..1). Default: full frame.",
     )
-    parser.add_argument(
+    roi_group.add_argument(
         "--roi-file",
         type=Path,
         default=None,
@@ -87,7 +103,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     polygon = _parse_roi_arg(args.roi, args.roi_file)
-    summary_path = args.summary or args.output.with_suffix(".json")
+    if args.summary is not None:
+        summary_path = args.summary
+    elif args.output.suffix.lower() == ".json":
+        summary_path = args.output.with_name(args.output.stem + ".summary.json")
+    else:
+        summary_path = args.output.with_suffix(".json")
 
     def on_progress(done: int, total: int, metrics) -> None:
         if done == 1 or done % 25 == 0 or done == total:

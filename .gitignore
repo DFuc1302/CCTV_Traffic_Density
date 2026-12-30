@@ -21,3 +21,6 @@ weights/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local knowledge graph cache
+graphify-out/

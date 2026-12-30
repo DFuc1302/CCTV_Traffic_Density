@@ -21,6 +21,8 @@ COCO_VEHICLE_CLASSES: dict[int, str] = {
 
 CLASS_ORDER: tuple[str, ...] = ("motorcycle", "car", "truck", "bus", "bicycle")
 
+MAX_POLYGON_VERTICES = 64
+
 CLASS_LABELS: dict[str, str] = {
     "motorcycle": "Motorcycle",
     "car": "Car",
@@ -68,14 +70,55 @@ class FrameMetrics:
     detections: tuple[Detection, ...]
 
 
+def _segments_intersect(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    c: tuple[float, float],
+    d: tuple[float, float],
+    eps: float = 1e-9,
+) -> bool:
+    """Return True if closed 2D segments AB and CD intersect."""
+    def orient(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    def on_segment(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> bool:
+        return (
+            min(p[0], r[0]) - eps <= q[0] <= max(p[0], r[0]) + eps
+            and min(p[1], r[1]) - eps <= q[1] <= max(p[1], r[1]) + eps
+        )
+
+    o1 = orient(a, b, c)
+    o2 = orient(a, b, d)
+    o3 = orient(c, d, a)
+    o4 = orient(c, d, b)
+
+    if ((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and (
+        (o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps)
+    ):
+        return True
+    if abs(o1) <= eps and on_segment(a, c, b):
+        return True
+    if abs(o2) <= eps and on_segment(a, d, b):
+        return True
+    if abs(o3) <= eps and on_segment(c, a, d):
+        return True
+    if abs(o4) <= eps and on_segment(c, b, d):
+        return True
+    return False
+
+
 def validate_polygon(points: Sequence[Sequence[float]]) -> list[tuple[float, float]]:
     """Validate a normalized [0, 1] ROI polygon with at least 3 vertices and non-zero area."""
-    if not isinstance(points, Sequence) or len(points) < 3:
+    if isinstance(points, (str, bytes)) or not isinstance(points, Sequence) or len(points) < 3:
         raise ValueError("ROI polygon must have at least 3 vertices.")
+    if len(points) > MAX_POLYGON_VERTICES:
+        raise ValueError(f"ROI polygon must have at most {MAX_POLYGON_VERTICES} vertices.")
     cleaned: list[tuple[float, float]] = []
     for pt in points:
-        if not isinstance(pt, Sequence) or len(pt) != 2:
+        if isinstance(pt, (str, bytes)) or not isinstance(pt, Sequence) or len(pt) != 2:
             raise ValueError("Each ROI vertex must contain 2 coordinates [x, y].")
+        if isinstance(pt[0], (bool, str, bytes)) or isinstance(pt[1], (bool, str, bytes)):
+            raise ValueError("ROI coordinates must be numeric values.")
         x, y = float(pt[0]), float(pt[1])
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError("ROI coordinates must be finite numbers.")
@@ -90,6 +133,17 @@ def validate_polygon(points: Sequence[Sequence[float]]) -> list[tuple[float, flo
         area2 += x1 * y2 - x2 * y1
     if abs(area2) * 0.5 < 1e-4:
         raise ValueError("ROI polygon area is too small or vertices are collinear.")
+
+    # Reject self-intersecting polygons (non-adjacent edges intersecting).
+    n = len(cleaned)
+    for i in range(n):
+        a, b = cleaned[i], cleaned[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            c, d = cleaned[j], cleaned[(j + 1) % n]
+            if _segments_intersect(a, b, c, d):
+                raise ValueError("ROI polygon must not be self-intersecting.")
     return cleaned
 
 
@@ -130,7 +184,13 @@ class RasterROI:
 
     def contains_bottom_center(self, bbox: Sequence[float]) -> bool:
         """Return True when the vehicle's bottom-center anchor lies inside or on the ROI."""
-        x1, _, x2, y2 = bbox
+        if len(bbox) != 4:
+            return False
+        x1, y1, x2, y2 = bbox
+        if not all(math.isfinite(float(v)) for v in (x1, y1, x2, y2)):
+            return False
+        if x2 <= x1 or y2 <= y1:
+            return False
         anchor = (float((x1 + x2) * 0.5), float(y2))
         return cv2.pointPolygonTest(self.contour, anchor, False) >= 0
 
@@ -144,7 +204,12 @@ class RasterROI:
 
         for det in detections:
             x1, y1, x2, y2 = det.bbox
-            in_roi = self.contains_bottom_center(det.bbox)
+            valid_box = (
+                all(math.isfinite(float(v)) for v in (x1, y1, x2, y2))
+                and x2 > x1
+                and y2 > y1
+            )
+            in_roi = valid_box and self.contains_bottom_center(det.bbox)
             if in_roi:
                 r1 = max(0, min(mh, math.floor(y1 * mh)))
                 r2 = max(0, min(mh, math.ceil(y2 * mh)))
@@ -173,8 +238,11 @@ class _TrackHistory:
     label_conf: dict[str, float] = field(default_factory=lambda: defaultdict(float))
 
     def record(self, label: str, confidence: float, in_roi: bool) -> None:
+        conf = float(confidence)
+        if not math.isfinite(conf) or conf < 0.0:
+            conf = 0.0
         self.label_votes[label] += 1
-        self.label_conf[label] += float(confidence)
+        self.label_conf[label] += conf
         if in_roi:
             self.entered_roi = True
 
@@ -204,7 +272,11 @@ class TrafficCounter:
         timestamp_sec: float,
         raw_detections: Iterable[Detection],
     ) -> FrameMetrics:
-        annotated, occupancy = self.roi.evaluate(raw_detections)
+        ts = float(timestamp_sec)
+        if not math.isfinite(ts):
+            ts = 0.0
+        vehicle_detections = [d for d in raw_detections if d.label in CLASS_LABELS]
+        annotated, occupancy = self.roi.evaluate(vehicle_detections)
         in_roi_counts = {cls: 0 for cls in CLASS_ORDER}
 
         for det in annotated:
@@ -231,7 +303,7 @@ class TrafficCounter:
         self.peak_occupancy = max(self.peak_occupancy, occupancy)
         self.peak_in_roi_total = max(self.peak_in_roi_total, in_roi_total)
 
-        sec_bucket = max(0, int(math.floor(timestamp_sec)))
+        sec_bucket = max(0, int(math.floor(ts)))
         bucket = self._timeline_buckets.setdefault(
             sec_bucket,
             {
@@ -248,7 +320,7 @@ class TrafficCounter:
 
         return FrameMetrics(
             frame_idx=frame_idx,
-            timestamp_sec=timestamp_sec,
+            timestamp_sec=ts,
             occupancy=occupancy,
             in_roi_counts=in_roi_counts,
             in_roi_total=in_roi_total,

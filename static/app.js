@@ -31,6 +31,9 @@ const state = {
   viewingJobId: null,
   viewingJob: null,
   busy: false,
+  submitting: false,
+  transientPollMsg: null,
+  reportedTerminalJobKey: null,
   pollTimer: null,
   chartTimeline: [],
   chartHoverIdx: -1,
@@ -82,18 +85,31 @@ function updateStepper() {
 }
 
 function updateConfigSummary() {
-  const start = Number($("opt-start").value || 0);
-  const dur = $("opt-duration").value.trim();
+  const startRaw = $("opt-start").value.trim();
+  const startNum = startRaw === "" ? 0 : Number(startRaw);
+  const startLbl = Number.isFinite(startNum) && startNum >= 0 ? `${startNum}s` : "--";
+  const durRaw = $("opt-duration").value.trim();
+  let durLbl = "full";
+  if (durRaw !== "") {
+    const durNum = Number(durRaw);
+    durLbl = Number.isFinite(durNum) && durNum > 0 ? `${durNum}s` : "--";
+  }
   const fps = $("opt-fps").value;
   const width = $("opt-width").value;
   $("config-summary-pill").textContent =
-    `${start}s · ${dur ? dur + "s" : "full"} · ${fps ? fps + " FPS" : "Native FPS"} · ${width}px`;
+    `${startLbl} · ${durLbl} · ${fps ? fps + " FPS" : "Native FPS"} · ${width}px`;
 }
 
 function updateRunControls() {
-  const ready = Boolean(state.selectedVideo && state.polygon.length >= 3 && !state.busy);
+  const ready = Boolean(
+    state.selectedVideo && state.polygon.length >= 3 && !state.busy && !state.submitting
+  );
   $("btn-run").disabled = !ready;
   $("btn-cancel").disabled = !state.busy || !state.activeJobId;
+  const roiLocked = state.busy || !state.selectedVideo;
+  ["btn-roi-undo", "btn-roi-clear", "btn-roi-preset", "btn-roi-full"].forEach((id) => {
+    $(id).disabled = roiLocked;
+  });
   $("roi-vertex-badge").textContent = `${state.polygon.length} pts`;
   $("roi-hint").textContent =
     state.polygon.length < 3
@@ -174,11 +190,15 @@ async function loadPreviewFrame() {
   const sec = Number($("frame-second").value || 0);
   $("frame-second-val").textContent = formatClock(sec);
   const token = ++state.frameToken;
-  const url = `/api/videos/${video.video_key}/frame?second=${encodeURIComponent(sec)}`;
+  const encodedKey = video.video_key.split("/").map(encodeURIComponent).join("/");
+  const url = `/api/videos/${encodedKey}/frame?second=${encodeURIComponent(sec)}`;
   const res = await fetch(url);
+  if (token !== state.frameToken) return;
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    showError(err.detail || "Unable to extract preview frame from this video.");
+    if (token === state.frameToken) {
+      showError(err.detail || "Unable to extract preview frame from this video.");
+    }
     return;
   }
   showError("");
@@ -188,6 +208,11 @@ async function loadPreviewFrame() {
     img.src = blobUrl;
     await img.decode();
     if (token === state.frameToken) {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const scale = Math.min(1, 960 / img.naturalWidth);
+        roiCanvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        roiCanvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      }
       state.image = img;
       drawRoiCanvas();
     }
@@ -237,16 +262,22 @@ function selectVideoByKey(key) {
   state.selectedVideo = video;
   renderVideoMeta(video);
   if (!video) {
+    $("video-select").value = "";
+    $("btn-scrub-back").disabled = true;
+    $("btn-scrub-fwd").disabled = true;
+    state.frameToken++;
     state.image = null;
     drawRoiCanvas();
     updateRunControls();
     return;
   }
   $("video-select").value = video.video_key;
-  const maxSec = Math.max(0, Math.floor(video.duration_sec - 0.5));
+  const maxSec = Math.max(0, Number(Math.max(0, video.duration_sec - 0.1).toFixed(1)));
   $("frame-second").max = String(maxSec);
   $("frame-second").value = String(Math.min(5, maxSec));
   $("opt-start").max = String(maxSec);
+  $("btn-scrub-back").disabled = maxSec === 0;
+  $("btn-scrub-fwd").disabled = maxSec === 0;
 
   if (!state.polygon.length) {
     state.polygon = LANE_PRESET_ROI.map(([x, y]) => [x, y]);
@@ -257,6 +288,7 @@ function selectVideoByKey(key) {
 
 function canvasPoint(ev) {
   const rect = roiCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return [0, 0];
   return [
     Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
     Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height)),
@@ -336,6 +368,10 @@ roiCanvas.addEventListener("click", (ev) => {
   if (state.busy || !state.selectedVideo) return;
   const pt = canvasPoint(ev);
   if (findNearVertex(pt, 10) >= 0) return;
+  if (state.polygon.length >= 64) {
+    showError("ROI polygon cannot exceed 64 vertices.");
+    return;
+  }
   state.polygon.push(pt);
   drawRoiCanvas();
   updateRunControls();
@@ -357,21 +393,25 @@ document.addEventListener("keydown", (ev) => {
 });
 
 $("btn-roi-undo").onclick = () => {
+  if (state.busy || !state.selectedVideo) return;
   state.polygon.pop();
   drawRoiCanvas();
   updateRunControls();
 };
 $("btn-roi-clear").onclick = () => {
+  if (state.busy || !state.selectedVideo) return;
   state.polygon = [];
   drawRoiCanvas();
   updateRunControls();
 };
 $("btn-roi-preset").onclick = () => {
+  if (state.busy || !state.selectedVideo) return;
   state.polygon = LANE_PRESET_ROI.map(([x, y]) => [x, y]);
   drawRoiCanvas();
   updateRunControls();
 };
 $("btn-roi-full").onclick = () => {
+  if (state.busy || !state.selectedVideo) return;
   state.polygon = [[0.02, 0.02], [0.98, 0.02], [0.98, 0.98], [0.02, 0.98]];
   drawRoiCanvas();
   updateRunControls();
@@ -413,10 +453,23 @@ async function handleFileUpload(file) {
         if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100;
       };
       xhr.onerror = () => reject(new Error("Upload interrupted."));
+      xhr.onabort = () => reject(new Error("Upload cancelled."));
+      xhr.ontimeout = () => reject(new Error("Upload timed out."));
       xhr.onload = () => {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 400) reject(new Error(data.detail || "Upload failed."));
-        else resolve(data);
+        let data = {};
+        let validJson = true;
+        try {
+          data = JSON.parse(xhr.responseText || "{}");
+        } catch {
+          validJson = false;
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(data.detail || `Upload failed (HTTP ${xhr.status}).`));
+        } else if (!validJson) {
+          reject(new Error(`Invalid server response (HTTP ${xhr.status}).`));
+        } else {
+          resolve(data);
+        }
       };
       xhr.send(file);
     });
@@ -506,6 +559,13 @@ function drawDensityChart() {
   chartCtx.lineWidth = 2;
   chartCtx.stroke();
 
+  if (coords.length === 1) {
+    chartCtx.beginPath();
+    chartCtx.arc(coords[0].x, coords[0].y, 4, 0, Math.PI * 2);
+    chartCtx.fillStyle = "#00e6aa";
+    chartCtx.fill();
+  }
+
   if (state.chartHoverIdx >= 0 && state.chartHoverIdx < coords.length) {
     const active = coords[state.chartHoverIdx];
     const color =
@@ -535,14 +595,17 @@ function drawDensityChart() {
   chartCtx.fillStyle = "#94a3b8";
   chartCtx.font = "11px Consolas, monospace";
   chartCtx.fillText(formatClock(timeline[0].second), CHART_PAD.l, h - 7);
-  const endLbl = formatClock(timeline[timeline.length - 1].second);
-  chartCtx.fillText(endLbl, w - CHART_PAD.r - 48, h - 7);
+  if (timeline.length > 1) {
+    const endLbl = formatClock(timeline[timeline.length - 1].second);
+    chartCtx.fillText(endLbl, w - CHART_PAD.r - 48, h - 7);
+  }
 }
 
 function chartIndexAtEvent(ev) {
   const tl = state.chartTimeline;
   if (!tl.length) return -1;
   const rect = chartCanvas.getBoundingClientRect();
+  if (!rect.width) return -1;
   const relX = ((ev.clientX - rect.left) / rect.width) * chartCanvas.width;
   const plotW = chartCanvas.width - CHART_PAD.l - CHART_PAD.r;
   const ratio = Math.max(0, Math.min(1, (relX - CHART_PAD.l) / plotW));
@@ -739,6 +802,8 @@ function renderHistory(jobs) {
         `${job.summary.frames_processed} frames (${job.summary.elapsed_sec}s)`;
     } else if (job.status === "running") {
       meta.textContent = `Processing ${job.percent.toFixed(1)}%`;
+    } else if (job.status === "queued") {
+      meta.textContent = "Queued";
     } else {
       meta.textContent = job.error || job.status;
     }
@@ -747,9 +812,19 @@ function renderHistory(jobs) {
     const tag = document.createElement("span");
     tag.className =
       "history-tag " +
-      (job.status === "complete" ? "tag-done" : job.status === "running" ? "tag-run" : "tag-err");
+      (job.status === "complete"
+        ? "tag-done"
+        : job.status === "running" || job.status === "queued"
+        ? "tag-run"
+        : "tag-err");
     tag.textContent =
-      job.status === "complete" ? "COMPLETE" : job.status === "running" ? "RUNNING" : job.status.toUpperCase();
+      job.status === "complete"
+        ? "COMPLETE"
+        : job.status === "running"
+        ? "RUNNING"
+        : job.status === "queued"
+        ? "QUEUED"
+        : job.status.toUpperCase();
 
     btn.append(left, tag);
     btn.onclick = () => {
@@ -764,7 +839,31 @@ function renderHistory(jobs) {
 }
 
 async function refreshJobs() {
-  const data = await api("/api/jobs");
+  let data;
+  try {
+    data = await api("/api/jobs");
+  } catch (err) {
+    if (state.busy || state.activeJobId) {
+      const msg = `Connection interrupted: ${err.message}. Retrying...`;
+      state.transientPollMsg = msg;
+      showError(msg);
+      clearTimeout(state.pollTimer);
+      state.pollTimer = setTimeout(() => refreshJobs().catch(() => {}), 2000);
+      return;
+    }
+    throw err;
+  }
+
+  clearTimeout(state.pollTimer);
+  state.pollTimer = null;
+
+  if (state.transientPollMsg) {
+    if ($("error-text").textContent === state.transientPollMsg) {
+      showError("");
+    }
+    state.transientPollMsg = null;
+  }
+
   state.busy = Boolean(data.busy);
   const running = data.jobs.find((j) => j.status === "running" || j.status === "queued") || null;
   state.activeJobId = running ? running.job_id : null;
@@ -773,9 +872,14 @@ async function refreshJobs() {
   if (state.viewingJobId) {
     const current = data.jobs.find((j) => j.job_id === state.viewingJobId);
     if (current && current.status === "complete") {
+      state.reportedTerminalJobKey = null;
       renderJobResult(current);
     } else if (current && (current.status === "failed" || current.status === "cancelled")) {
-      showError(current.error || "Job stopped.");
+      const termKey = `${current.job_id}:${current.status}`;
+      if (state.reportedTerminalJobKey !== termKey) {
+        state.reportedTerminalJobKey = termKey;
+        showError(current.error || "Job stopped.");
+      }
     }
   } else {
     const latestComplete = data.jobs.find((j) => j.status === "complete");
@@ -785,28 +889,54 @@ async function refreshJobs() {
   renderHistory(data.jobs);
   updateRunControls();
 
-  if (running) {
-    clearTimeout(state.pollTimer);
+  if (running || state.busy) {
     state.pollTimer = setTimeout(() => refreshJobs().catch(() => {}), 600);
   }
 }
 
 $("btn-run").onclick = async () => {
-  if (!state.selectedVideo || state.polygon.length < 3) return;
+  if (state.busy || state.submitting || !state.selectedVideo || state.polygon.length < 3) return;
   showError("");
+
+  const startRaw = $("opt-start").value.trim();
+  const startSec = startRaw === "" ? 0 : Number(startRaw);
   const durRaw = $("opt-duration").value.trim();
+  const durationSec = durRaw ? Number(durRaw) : null;
   const fpsRaw = $("opt-fps").value.trim();
+  const confRaw = $("opt-conf").value.trim();
+  const confVal = confRaw === "" ? 0.25 : Number(confRaw);
+
+  if (!Number.isFinite(startSec) || startSec < 0) {
+    showError("Start time must be a non-negative number.");
+    return;
+  }
+  if (durationSec !== null && (!Number.isFinite(durationSec) || durationSec <= 0 || durationSec > 7200)) {
+    showError("Duration must be between 0 and 7200 seconds.");
+    return;
+  }
+  if (!Number.isFinite(confVal) || confVal < 0.05 || confVal > 0.95) {
+    showError("Confidence threshold must be between 0.05 and 0.95.");
+    return;
+  }
+  if (state.polygon.length > 64) {
+    showError("ROI polygon cannot exceed 64 vertices.");
+    return;
+  }
+
   const payload = {
     video_key: state.selectedVideo.video_key,
     polygon: state.polygon,
-    start_sec: Number($("opt-start").value || 0),
-    duration_sec: durRaw ? Number(durRaw) : null,
+    start_sec: startSec,
+    duration_sec: durationSec,
     target_fps: fpsRaw ? Number(fpsRaw) : null,
     output_width: Number($("opt-width").value || 960),
-    conf: Number($("opt-conf").value || 0.25),
+    conf: confVal,
     device: $("opt-device").value,
     show_outside: $("opt-outside").checked,
   };
+
+  state.submitting = true;
+  updateRunControls();
   try {
     const job = await api("/api/jobs", {
       method: "POST",
@@ -818,6 +948,9 @@ $("btn-run").onclick = async () => {
     await refreshJobs();
   } catch (err) {
     showError(err.message);
+  } finally {
+    state.submitting = false;
+    updateRunControls();
   }
 };
 
@@ -868,7 +1001,8 @@ async function refreshVideos(preferKey = null) {
     opt.textContent = `${v.name} · ${formatClock(v.duration_sec)} · ${v.source === "demo" ? "Demo" : "Upload"}`;
     select.append(opt);
   });
-  const key = preferKey || state.selectedVideo?.video_key || state.videos[0].video_key;
+  const candidates = [preferKey, state.selectedVideo?.video_key, state.videos[0].video_key];
+  const key = candidates.find((k) => k && state.videos.some((v) => v.video_key === k)) || state.videos[0].video_key;
   selectVideoByKey(key);
 }
 

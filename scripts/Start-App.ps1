@@ -1,4 +1,5 @@
 ﻿param(
+    [ValidateRange(1, 65535)]
     [int]$Port = 8080,
     [switch]$NoBrowser
 )
@@ -26,12 +27,26 @@ $env:TRAFFIC_PORT = "$Port"
 $Url = "http://127.0.0.1:$Port"
 Write-Host "==> Starting CCTV Traffic Density at $Url ..." -ForegroundColor Cyan
 
-if (-not $NoBrowser) {
-    Start-Job -ScriptBlock {
-        param($TargetUrl)
-        Start-Sleep -Seconds 2
-        Start-Process $TargetUrl
-    } -ArgumentList $Url | Out-Null
+$BrowserJob = $null
+$ExitCode = 0
+try {
+    if (-not $NoBrowser) {
+        $BrowserJob = Start-Job -ScriptBlock {
+            param($TargetUrl)
+            Start-Sleep -Seconds 2
+            Start-Process $TargetUrl
+        } -ArgumentList $Url
+    }
+
+    & $PythonExe -m uvicorn app.main:app --host 127.0.0.1 --port $Port --workers 1
+    $ExitCode = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } else { 0 }
+} finally {
+    if ($null -ne $BrowserJob) {
+        Stop-Job -Job $BrowserJob -ErrorAction SilentlyContinue
+        Remove-Job -Job $BrowserJob -Force -ErrorAction SilentlyContinue
+    }
 }
 
-& $PythonExe -m uvicorn app.main:app --host 127.0.0.1 --port $Port --workers 1
+if ($ExitCode -ne 0) {
+    exit $ExitCode
+}

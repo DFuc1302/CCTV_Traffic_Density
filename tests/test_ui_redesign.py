@@ -227,6 +227,68 @@ class TestUiRedesign(unittest.TestCase):
             "Expected :focus-visible keyboard focus styling",
         )
 
+    def test_video_upload_input_is_keyboard_accessible(self) -> None:
+        upload_inputs = [
+            attrs
+            for tag, attrs in self.dom.elements
+            if tag == "input" and attrs.get("id") == "video-upload"
+        ]
+        self.assertEqual(len(upload_inputs), 1, "Expected single #video-upload input")
+        attrs = upload_inputs[0]
+        self.assertNotIn(
+            "hidden",
+            attrs,
+            "#video-upload must not use hidden attribute (blocks Tab keyboard access)",
+        )
+        classes = (attrs.get("class") or "").split()
+        self.assertIn(
+            "sr-only",
+            classes,
+            "#video-upload should use .sr-only for visually-hidden keyboard focusability",
+        )
+        self.assertRegex(
+            self.css,
+            r"\.sr-only\s*\{",
+            "Expected .sr-only utility rule in style.css",
+        )
+        self.assertRegex(
+            self.css,
+            r"#dropzone-trigger:focus-within\s*\{",
+            "Expected #dropzone-trigger:focus-within keyboard focus outline in style.css",
+        )
+
+    def test_processing_input_constraints_aligned_with_backend(self) -> None:
+        conf_inputs = [
+            attrs
+            for tag, attrs in self.dom.elements
+            if tag == "input" and attrs.get("id") == "opt-conf"
+        ]
+        self.assertEqual(len(conf_inputs), 1)
+        self.assertEqual(conf_inputs[0].get("min"), "0.05")
+        self.assertEqual(conf_inputs[0].get("max"), "0.95")
+
+        dur_inputs = [
+            attrs
+            for tag, attrs in self.dom.elements
+            if tag == "input" and attrs.get("id") == "opt-duration"
+        ]
+        self.assertEqual(len(dur_inputs), 1)
+        self.assertEqual(dur_inputs[0].get("min"), "0.1")
+        self.assertEqual(dur_inputs[0].get("max"), "7200")
+        self.assertEqual(dur_inputs[0].get("step"), "any")
+
+    def test_chart_tooltip_is_positioned_overlay(self) -> None:
+        self.assertRegex(
+            self.css,
+            r"\.chart-wrap\s*\{[^}]*position\s*:\s*relative",
+            "Expected .chart-wrap to be position: relative",
+        )
+        self.assertRegex(
+            self.css,
+            r"\.chart-tooltip\s*\{[^}]*position\s*:\s*absolute",
+            "Expected .chart-tooltip to use position: absolute to avoid vertical layout shift",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

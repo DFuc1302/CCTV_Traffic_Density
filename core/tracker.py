@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import math
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -90,6 +91,13 @@ class VehicleTracker:
         frame_rate: float = 25.0,
         batch_size: int = 4,
     ) -> None:
+        if (
+            isinstance(conf, bool)
+            or not math.isfinite(float(conf))
+            or not (0.0 < float(conf) < 1.0)
+        ):
+            raise ValueError("Confidence threshold 'conf' must be a finite number in (0, 1).")
+
         # Keep Ultralytics config inside repo outputs instead of polluting user profile.
         repo_root = Path(__file__).resolve().parent.parent
         ultralytics_dir = repo_root / "outputs" / ".ultralytics"
@@ -125,8 +133,13 @@ class VehicleTracker:
 
     def _new_tracker(self):
         cfg = dict(DEFAULT_BYTETRACK_CONFIG)
-        cfg["track_high_thresh"] = max(0.15, min(self.conf, 0.5))
-        cfg["new_track_thresh"] = cfg["track_high_thresh"]
+        low_thresh = min(0.10, self.conf * 0.5)
+        cfg["track_high_thresh"] = self.conf
+        cfg["new_track_thresh"] = self.conf
+        # Keep track_low_thresh slightly below the detector floor so float32 boundary scores pass ByteTrack's strict '>'.
+        cfg["track_low_thresh"] = max(0.001, low_thresh - 1e-4)
+        # Disable score fusion below 0.20 so valid matches in [conf, 0.20) can pass match_thresh=0.80.
+        cfg["fuse_score"] = self.conf >= 0.20
         # Scale buffer to ~1.2 seconds of effective FPS so ByteTrack survives brief occlusions.
         cfg["track_buffer"] = max(5, min(60, round(self.frame_rate * 1.2)))
         return self._tracker_cls(SimpleNamespace(**cfg))
@@ -145,8 +158,8 @@ class VehicleTracker:
         boxes_list: list = []
         size = min(self.batch_size, len(images))
         offset = 0
-        # Use low detector floor (0.10) so ByteTrack's two-stage matching can rescue tracks.
-        det_conf = min(0.10, self.conf)
+        # Use low detector floor so ByteTrack's two-stage matching can rescue tracks.
+        det_conf = min(0.10, self.conf * 0.5)
 
         while offset < len(images):
             chunk = list(images[offset : offset + size])
