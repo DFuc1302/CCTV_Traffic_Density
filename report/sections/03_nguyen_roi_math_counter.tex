@@ -1,0 +1,135 @@
+% !TEX root = ../main.tex
+% Owner: Nguyen -- Target: ~5 pages
+% Source files: core/roi.py, tests/test_roi_and_counter.py
+
+\section{ROI Geometry, Union-Area Occupancy Formulation, and Traffic Counting}
+\label{sec:roi}
+
+\subsection{Normalized ROI Polygon Representation and Shoelace Validation}
+\label{sec:roi:validation}
+% TODO (Nguyen): Explain why normalized [0, 1]^2 coordinates make user-drawn ROI
+% polygons independent of canvas, source video, and exported video resolutions.
+User-defined Region of Interest (ROI) polygons are represented as ordered sequences of normalized vertices $P = \{(x_i, y_i)\}_{i=0}^{n-1}$ with $(x_i, y_i) \in [0, 1]^2$ and $3 \le n \le 64$ (\texttt{MAX\_POLYGON\_VERTICES}). Before constructing a raster mask, \texttt{validate\_polygon()} rejects strings, booleans, non-finite or out-of-bounds values, self-intersecting edges, and degenerate areas using the Shoelace formula:
+\begin{equation}
+  A(P) = \frac{1}{2} \left| \sum_{i=0}^{n-1} \left( x_i y_{(i+1)\bmod n} - x_{(i+1)\bmod n} y_i \right) \right| \ge 10^{-4}.
+  \label{eq:shoelace}
+\end{equation}
+Any polygon whose vertices are collinear or enclose an area below $10^{-4}$ is rejected with a \texttt{ValueError}.
+% TODO (Nguyen): Add brief geometric commentary on edge cases (fewer than 3 vertices,
+% out-of-range coordinates, NaN/Inf inputs, and thin sliver polygons).
+
+\subsection{Bottom-Center Road Contact Anchor for ROI Membership}
+\label{sec:roi:anchor}
+% TODO (Nguyen): Explain why oblique CCTV views cause tall adjacent-lane vehicles
+% to visually overlap the ROI and why the bottom-center anchor approximates the
+% ground-plane tire contact point.
+Given a normalized bounding box $(x_1, y_1, x_2, y_2)$, membership inside polygon $P$ is evaluated at the bottom-center anchor:
+\begin{equation}
+  p_{\text{anchor}} = \left( \frac{x_1 + x_2}{2},\; y_2 \right).
+  \label{eq:anchor}
+\end{equation}
+The system classifies a vehicle as \texttt{in\_roi} whenever OpenCV's point-in-polygon test \texttt{cv2.pointPolygonTest} \cite{bradski2000opencv} returns a non-negative signed distance (inside or on the boundary).
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{4.5cm}{Draw a schematic comparing a tall bus/truck in an adjacent lane whose upper box overlaps the ROI (excluded by the bottom-center dot) versus a vehicle whose tires sit inside the ROI.}
+  \caption{Illustration of the bottom-center anchor criterion excluding adjacent-lane vehicles whose upper bounding boxes overlap the ROI.}
+  \label{fig:bottom_center_anchor}
+\end{figure}
+
+\subsection{Bounded Raster Union-Area Occupancy Formulation}
+\label{sec:roi:union}
+% TODO (Nguyen): Contrast naive linear area summation (can exceed 100% under
+% overlapping boxes) against the RasterROI binary union mask (mask_width=256,
+% aspect-preserving mh <= 2048, reused _covered buffer).
+In dense mixed traffic, summing individual bounding-box areas inside the ROI causes double-counting whenever vehicles overlap in image space, allowing naive occupancy estimates to exceed 100\%. To guarantee a mathematically bounded ratio, \texttt{RasterROI} rasterizes polygon $P$ into a binary mask $M_{\text{ROI}} \in \{0, 1\}^{H_m \times W_m}$ using \texttt{cv2.fillPoly} \cite{bradski2000opencv}, where $W_m = 256$ by default (clamped to $[32, 1024]$) and $H_m = \mathrm{round}(W_m H / W)$ (capped at $2048$). For each frame, all boxes with \texttt{in\_roi = True} populate a pre-allocated union mask $M_{\text{covered}}$, yielding:
+\begin{equation}
+  \mathrm{Occupancy} = \frac{\left| M_{\text{covered}} \cap M_{\text{ROI}} \right|}{\left| M_{\text{ROI}} \right|} \in [0, 1].
+  \label{eq:union_occupancy}
+\end{equation}
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{4.3cm}{Draw a side-by-side diagram showing two overlapping bounding boxes inside an ROI polygon: Naive Area Sum ($> 100\%$ or inflated) vs. Rasterized Union Mask (exact pixel union, bounded in $[0, 1]$).}
+  \caption{Comparison between naive area summation (exceeding 100\% under overlap) and rasterized union-area occupancy (bounded within $[0, 1]$).}
+  \label{fig:union_vs_sum}
+\end{figure}
+
+\noindent [TODO: Analyze time complexity $O(W_m H_m + N \cdot A_b)$ and quantization trade-offs at $W_m = 256$ versus higher raster resolutions.]
+
+\subsection{Instantaneous vs. Cumulative Counting and Anti-Flicker Label Stabilization}
+\label{sec:roi:counter}
+% TODO (Nguyen): Distinguish instantaneous counts ("In ROI") from cumulative unique
+% IDs ("Passed"), describe _TrackHistory majority voting, and explain 1-second
+% _timeline_buckets aggregation in TrafficCounter.summary().
+Because nighttime appearance variations can cause a tracked object's predicted class to fluctuate between similar categories (for example, \texttt{car} versus \texttt{truck}), \texttt{TrafficCounter} stores per-ID observation history in \texttt{\_TrackHistory}. Once a track satisfies \texttt{entered\_roi = True}, its stabilized class label $\hat{y}(\mathrm{id})$ is determined by vote count with cumulative confidence tie-breaking:
+\begin{equation}
+  \hat{y}(\mathrm{id}) = \arg\max_{c \in \mathcal{C}} \left( \mathrm{votes}(\mathrm{id}, c),\; \sum_{t} \mathrm{conf}_{t}(\mathrm{id}, c) \right),
+  \label{eq:majority_vote}
+\end{equation}
+where $\mathcal{C}$ denotes the five target vehicle classes. Table~\ref{tab:vote_example} illustrates how a single transient misclassification is absorbed without inflating cumulative class totals.
+
+\begin{table}[H]
+  \centering
+  \caption{Example of majority-vote label stabilization (\texttt{stable\_label}) for a single tracked vehicle experiencing transient misclassification.}
+  \label{tab:vote_example}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Candidate Class} & \textbf{Frame Votes} & \textbf{Sum of Confidences} & \textbf{Selected Label} \\
+    \midrule
+    \texttt{car}   & 18 & 13.42 & Yes (majority) \\
+    \texttt{truck} & 2  & 0.74  & No (suppressed) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent [TODO: Describe how \texttt{\_timeline\_buckets} aggregates frame-level occupancy, instantaneous counts, and cumulative unique totals into 1-second bins for \texttt{summary.json} and the interactive UI timeline chart.]
+
+\subsection{Unit Verification and Mask Resolution Sensitivity Experiment}
+\label{sec:roi:tests}
+Table~\ref{tab:roi_invariants} summarizes the unit tests implemented in \texttt{tests/test\_roi\_and\_counter.py} (10 tests total, covering geometric invariants, non-vehicle filtering, and \texttt{NaN} hardening).
+
+\begin{table}[H]
+  \centering
+  \caption{Mathematical invariant checks verified by \texttt{tests/test\_roi\_and\_counter.py}.}
+  \label{tab:roi_invariants}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    \textbf{Test Method} & \textbf{Verified Invariant} \\
+    \midrule
+    \texttt{test\_validate\_polygon\_rejects\_invalid} & Rejects fewer than 3 vertices, collinear geometry, and out-of-bounds coordinates. \\
+    \texttt{test\_union\_occupancy\_prevents\_double\_counting} & Two overlapping boxes produce identical occupancy to a single box ($\le 1.0$). \\
+    \texttt{test\_outside\_vehicle\_excluded\_from\_roi\_count\_and\_occupancy} & Bottom-center anchor outside polygon yields zero ROI count and zero occupancy. \\
+    \texttt{test\_counter\_tracks\_all\_five\_classes\_and\_stabilizes\_labels} & All five classes accumulate accurately while transient label flips are stabilized. \\
+    \texttt{test\_validate\_polygon\_rejects\_strings\_booleans\_and\_self\_intersection} & Rejects strings, booleans, and self-intersecting bowtie polygons. \\
+    \texttt{test\_validate\_polygon\_rejects\_excess\_vertices} & Accepts 64 vertices and rejects 65+ vertices before $O(n^2)$ intersection check. \\
+    \texttt{test\_counter\_ignores\_non\_vehicle\_labels\_for\_occupancy} & Excludes non-vehicle labels from both occupancy mask and counts. \\
+    \texttt{test\_roi\_evaluate\_handles\_nan\_and\_inverted\_bboxes} & Skips non-finite or inverted bounding boxes safely without crashing. \\
+    \texttt{test\_counter\_sanitizes\_nan\_timestamp} & Sanitizes non-finite frame timestamps to \texttt{0.0} before bucketing. \\
+    \texttt{test\_track\_history\_sanitizes\_nan\_and\_negative\_confidence} & Prevents \texttt{NaN} confidence from poisoning majority-vote tie-breaking. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% TODO (Nguyen): Run a quick CPU-only Python benchmark on RasterROI using the shared
+% 4-vertex polygon and dense overlapping boxes across mask_width in {64, 128, 256, 512}
+% (compared against a 1024 px reference mask) to empirically justify mask_width = 256.
+Table~\ref{tab:mask_sensitivity} evaluates the accuracy--latency trade-off of \texttt{RasterROI} across raster mask widths.
+
+\begin{table}[H]
+  \centering
+  \caption{Quantization error and per-frame CPU latency of \texttt{RasterROI} across \texttt{mask\_width} values (64, 128, 256, and 512 px).}
+  \label{tab:mask_sensitivity}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Mask Width (px)} & \textbf{Mask Size ($W_m \times H_m$)} & \textbf{Abs. Error vs. 1024 px (\% pt)} & \textbf{Latency (ms / frame)} \\
+    \midrule
+    64 px                & [TODO] & [TODO] & [TODO] \\
+    128 px               & [TODO] & [TODO] & [TODO] \\
+    256 px (Default)     & [TODO] & [TODO] & [TODO] \\
+    512 px               & [TODO] & [TODO] & [TODO] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent [TODO: Interpret Table~\ref{tab:mask_sensitivity}, explaining why \texttt{mask\_width=256} achieves negligible boundary quantization error while keeping per-frame CPU overhead sub-millisecond.]

@@ -1,0 +1,46 @@
+% !TEX root = ../main.tex
+% Owner: Dam Thien Phuc (synthesizing inputs from all 6 members) -- Target: ~2 pages
+
+\section{Discussion, Limitations, and Future Work}
+\label{sec:discussion}
+
+\subsection{Summary of Achievements}
+\label{sec:discussion:summary}
+% TODO (Phuc): Finalize Table 7.1 once Nam, Nguyen, Quan, Andre, and Khuong insert
+% their verified experimental values in Sections 2-6.
+Table~\ref{tab:overall_summary} consolidates the key engineering and empirical results achieved across all system modules.
+
+\begin{table}[H]
+  \centering
+  \caption{Consolidated summary of engineering achievements and empirical metrics across all modules.}
+  \label{tab:overall_summary}
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    \textbf{Dimension} & \textbf{Observed Result / Verified Outcome} \\
+    \midrule
+    Detection \& Tracking       & 5-class YOLOv8m + ByteTrack; CUDA FP16 speedup: [TODO]$\times$ over CPU. \\
+    ROI Occupancy Accuracy      & Bounded union mask in $[0, 1]$ with bottom-center anchor and majority-vote labels. \\
+    Baseline Nighttime Clip     & \texttt{N001-V002.mov} (30 s, 751 frames): 25.67\% mean, 56.60\% peak, 172 passed vehicles. \\
+    Backend \& Security         & 11 REST API routes, \texttt{409} GPU queue guard, \texttt{403} Origin check, pure ASGI CSP + HTTP \texttt{206}. \\
+    Operations Console \& QA    & Zero-dependency 12-column Bento UI; 72/72 automated Python + Node.js tests. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Limitations and Threats to Validity}
+\label{sec:discussion:limitations}
+% TODO (Phuc): Critically analyze realistic limitations:
+% (1) Nighttime headlight glare, motion blur, and severe motorcycle occlusion;
+% (2) 2D image-space occupancy affected by perspective foreshortening without homography;
+% (3) Single-worker sequential GPU processing limiting multi-camera throughput;
+% (4) Generalization limits of generic MS COCO weights on dense Vietnamese motorbike streams.
+[TODO: Write 2--3 analytical paragraphs addressing detection limitations, geometric projection distortion, and scalability constraints.]
+
+\subsection{Future Work}
+\label{sec:discussion:future}
+% TODO (Phuc): Propose concrete, technically grounded enhancements:
+% (1) Homography calibration mapping pixel polygons to physical road meters (veh/m^2 and km/h speed);
+% (2) Live RTSP multi-camera ingestion with asynchronous worker scheduling;
+% (3) Fine-tuning YOLOv8/YOLOv11 weights on annotated Vietnamese traffic datasets;
+% (4) Automated quantitative ground-truth benchmarking (MOTA, IDF1, MAE count error).
+[TODO: Present prioritized future work items linked directly to the limitations identified in Section~\ref{sec:discussion:limitations}.]

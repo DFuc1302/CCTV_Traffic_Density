@@ -1,0 +1,92 @@
+% !TEX root = ../main.tex
+% Owner: Andre -- Target: ~4.5-5 pages
+% Source files: app/main.py, app/jobs.py, app/security.py, tests/test_api.py
+
+\subsection{FastAPI Backend, Single-Worker Job Queue, and Localhost Hardening}
+\label{sec:backend}
+
+\subsubsection{RESTful API Design and Pydantic Input Validation}
+\label{sec:backend:api}
+% TODO (Andre): Explain how FastAPI (app/main.py) pairs typed Pydantic request
+% validation (StartJobRequest) plus even-width validation in JobManager.start_job()
+% with 11 /api/* REST routes, the root console route, and /static asset mount.
+% Note that POST /api/videos/upload validates the filename before streaming request.stream()
+% chunks directly to a .part file opened with mode "xb", returning HTTP 413 immediately
+% above MAX_UPLOAD_BYTES = 1 GiB and cleaning up .part on BaseException/CancelledError.
+The backend service is implemented with FastAPI \cite{ramirez_fastapi}, exposing the root HTML route, eleven \texttt{/api/*} REST endpoints (Table~\ref{tab:rest_api}), and a static asset mount at \texttt{/static}. Job creation requests are validated strictly through the Pydantic model \texttt{StartJobRequest} (3--64 ROI vertices, \texttt{duration\_sec} $\le 7200$, \texttt{target\_fps} $\le 60$, even \texttt{output\_width} in $[320, 1920]$, \texttt{conf} in $[0.05, 0.95]$, \texttt{allow\_inf\_nan=False}, boolean rejection on numeric fields, and \texttt{device} $\in \{\texttt{auto}, \texttt{cuda}, \texttt{cpu}\}$), backed by a sanitized \texttt{RequestValidationError} handler returning HTTP 422 with CSP headers.
+
+\begin{table}[H]
+  \centering
+  \caption{Complete REST API specification implemented in \texttt{app/main.py} (11 API routes and root console route).}
+  \label{tab:rest_api}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    \textbf{Method \& Route} & \textbf{Origin Guard} & \textbf{Purpose and Primary Status Codes} \\
+    \midrule
+    \texttt{GET /}                              & No  & Serves \texttt{static/index.html} (200). \\
+    \texttt{GET /api/health}                    & No  & Reports CUDA availability, GPU name, weights, and busy flag (200). \\
+    \texttt{GET /api/videos}                    & No  & Lists read-only \texttt{Demo\_Data} and uploaded clips (200). \\
+    \texttt{POST /api/videos/upload}            & Yes & Streams upload directly to \texttt{.part} (max 1 GiB, \texttt{xb} mode) after sanitization (200 / 400 / 403 / 413). \\
+    \texttt{GET /api/videos/\{src\}/\{name\}/frame} & No  & Extracts JPEG preview frame at \texttt{second} (200 / 400 / 404). \\
+    \texttt{GET /api/jobs}                      & No  & Lists job history and active busy status (200). \\
+    \texttt{POST /api/jobs}                     & Yes & Starts background job; returns 409 when worker is busy (200 / 400 / 403 / 404 / 409). \\
+    \texttt{GET /api/jobs/\{id\}}               & No  & Returns live progress telemetry and final summary (200 / 404). \\
+    \texttt{POST /api/jobs/\{id\}/cancel}       & Yes & Signals cooperative cancellation via \texttt{\_cancel\_event} (200 / 403 / 404). \\
+    \texttt{GET /api/jobs/\{id\}/video}         & No  & Streams embedded MP4 with HTTP 206 byte-range seeking (200 / 206 / 404). \\
+    \texttt{GET /api/jobs/\{id\}/download}      & No  & Downloads embedded MP4 as an attachment (200 / 404). \\
+    \texttt{GET /api/jobs/\{id\}/summary}       & No  & Downloads structured JSON analytics report (200 / 404). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsubsection{Single-Worker GPU Job Queue and Persistence}
+\label{sec:backend:jobs}
+% TODO (Andre): Explain JobManager (app/jobs.py): threading.Lock, _active_job_id,
+% HTTP 409 Conflict guard to prevent GPU VRAM exhaustion, exact states
+% (running -> complete | cancelled | failed, plus interrupted on server restart via
+% _load_existing_jobs()), atomic job.json.tmp -> job.json writes, list_jobs() 30-run cap,
+% 0.25 s progress throttling, and (mtime, size) _probe_cache.
+[TODO: Describe why concurrent YOLOv8 inference jobs are rejected with HTTP \texttt{409 Conflict} rather than queued in parallel on a single consumer GPU, and explain the cooperative cancellation flow.]
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{3.9cm}{Draw a state-transition diagram for a JobManager task: \texttt{running} $\rightarrow$ \texttt{complete} | \texttt{cancelled} | \texttt{failed} (and \texttt{interrupted} on server restart via \texttt{\_load\_existing\_jobs()}), showing \texttt{threading.Lock} and \texttt{\_cancel\_event} triggers.}
+  \caption{State transition diagram of a background video processing job inside \texttt{JobManager}.}
+  \label{fig:job_lifecycle}
+\end{figure}
+
+\subsubsection{Localhost Security Hardening and Pure ASGI CSP Middleware}
+\label{sec:backend:security}
+% TODO (Andre): Detail all 4 security layers in app/jobs.py and app/security.py:
+% (1) Read-only Demo_Data + sanitize_filename() allowlist (.mp4/.mov/.mkv/.avi/.webm/.m4v, max 120 chars) + resolve_video_path() parent containment check,
+% (2) TrustedHostMiddleware against DNS rebinding (127.0.0.1, localhost, testserver),
+% (3) require_trusted_origin() CSRF guard returning HTTP 403 on untrusted Origin (while allowing missing Origin for local non-browser/TestClient calls),
+% (4) Pure ASGI SecurityHeadersMiddleware vs BaseHTTPMiddleware (why avoiding buffering preserves HTTP 206 Range streaming) and DOC_PATHS (/docs, /redoc) CSP exemption.
+All responses are protected by a strict Content Security Policy (CSP) \cite{w3c_csp3} restricting script execution to \texttt{'self'} and denying framing (\texttt{X-Frame-Options: DENY}, \texttt{frame-ancestors 'none'}), alongside \texttt{X-Content-Type-Options: nosniff}, \texttt{Referrer-Policy: no-referrer}, and \texttt{Cross-Origin-Resource-Policy: same-origin}. Crucially, \texttt{SecurityHeadersMiddleware} is implemented as a \textbf{pure ASGI} callable intercepting only \texttt{http.response.start} messages, avoiding Starlette response-body buffering and preserving native HTTP \texttt{206 Partial Content} byte-range seeking for large MP4 outputs.
+
+\begin{table}[H]
+  \centering
+  \caption{Security hardening controls and verified HTTP failure or header responses.}
+  \label{tab:security_controls}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    \textbf{Control} & \textbf{Location} & \textbf{Threat Mitigated \& Expected Behavior} \\
+    \midrule
+    \texttt{sanitize\_filename()} & \texttt{app/jobs.py} & Blocks path traversal and unsupported file extensions (\texttt{400}). \\
+    \texttt{TrustedHostMiddleware} & \texttt{app/security.py} & Mitigates DNS rebinding; allows only localhost hosts. \\
+    \texttt{require\_trusted\_origin} & \texttt{app/security.py} & Blocks cross-origin state-changing \texttt{POST} calls (\texttt{403}). \\
+    Single-worker mutex & \texttt{app/jobs.py} & Prevents concurrent GPU OOM exhaustion (\texttt{409 Conflict}). \\
+    Pure ASGI CSP headers & \texttt{app/security.py} & Enforces strict CSP without breaking HTTP \texttt{206} video seeking. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsubsection{API and Security Verification}
+\label{sec:backend:verify}
+% TODO (Andre): Summarize all 18 automated checks in tests/test_api.py (headers,
+% health, videos, frame, 403 strict/normalized Origin, 400 bad ext, 413 streaming
+% oversize, CancelledError .part cleanup, UUID collision safety, path traversal &
+% NTFS ADS, Infinity/NaN 422, rollback/safe persist, PowerShell AST & exit codes)
+% alongside manual DevTools Network captures for HTTP 206 Partial Content & live 409/cancel.
+[TODO: Summarize observed results from \texttt{tests/test\_api.py} and manual security probes against \texttt{http://127.0.0.1:8080}.]

@@ -1,0 +1,250 @@
+% !TEX root = ../main.tex
+% Owner: Nam -- Target: ~5 pages
+\section{Vehicle Detection, Multi-Object Tracking, and Inference Optimization}
+\label{sec:detection_tracking}
+
+The perception stage of the CCTV Traffic Density pipeline transforms decoded video frames into temporally consistent, normalized vehicle trajectories for downstream region-of-interest (ROI) occupancy estimation and crossing counts. Implemented within the \texttt{VehicleTracker} class in \texttt{core/tracker.py}, this stage couples a one-stage object detector (YOLOv8m) with a tracking-by-detection association module (ByteTrack), wrapped inside runtime isolation, mixed-precision acceleration, and memory-safety controls suitable for mid-range laptop hardware.
+
+\subsection{Vehicle Detection with YOLOv8m and Five-Class COCO Mapping}
+\label{subsec:yolov8m_detection}
+
+Vehicle localization employs \textbf{YOLOv8m} (\texttt{yolov8m.pt}), the medium-scale variant of the Ultralytics YOLOv8 family~\cite{ultralytics_yolov8}. As a \textbf{one-stage object detector}, YOLOv8m performs feature extraction, multi-scale fusion, bounding-box regression, and class probability prediction in a single forward pass without a separate region-proposal stage. This single-pass design yields deterministic, low-latency inference compatible with batch processing on dense urban traffic streams.
+
+Selecting the \emph{medium} (\texttt{m}) checkpoint represents a pragmatic balance across model capacity, nighttime recall, and laptop GPU throughput:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Versus nano/small (\texttt{n}/\texttt{s}):} Smaller variants minimize latency and memory consumption, but their reduced representational capacity tends to miss small, distant, or poorly illuminated motorcycles---particularly in nighttime CCTV footage affected by headlamp glare, low contrast, and motion blur.
+  \item \textbf{Versus large/extra-large (\texttt{l}/\texttt{x}):} Higher-capacity models offer marginal accuracy gains at the cost of substantially heavier VRAM usage and slower frame throughput on mid-range laptop GPUs, creating an undesirable bottleneck for interactive console jobs and CPU fallback execution.
+\end{itemize}
+
+Because the pretrained YOLOv8m weights are trained on the 80-class Microsoft COCO benchmark~\cite{lin2014coco}, detection outputs must be constrained to road-vehicle categories relevant to traffic density analytics. The dictionary \texttt{COCO\_VEHICLE\_CLASSES} defines the exact five-class mapping summarized in Table~\ref{tab:coco_vehicle_classes}.
+
+\begin{table}[H]
+  \centering
+  \caption{Mapping of target vehicle classes from MS COCO IDs to application labels.}
+  \label{tab:coco_vehicle_classes}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}cll@{}}
+    \toprule
+    \textbf{MS COCO Class ID} & \textbf{Application Label} & \textbf{Traffic Category Role} \\
+    \midrule
+    1 & \texttt{bicycle}    & Non-motorized two-wheeler \\
+    2 & \texttt{car}        & Passenger car / sedan / SUV \\
+    3 & \texttt{motorcycle} & Motorized two-wheeler (dominant urban class) \\
+    5 & \texttt{bus}        & Heavy public transit vehicle \\
+    7 & \texttt{truck}      & Heavy freight / utility vehicle \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Rather than filtering out irrelevant categories (such as pedestrians, traffic signs, or street furniture) in Python after prediction, the target ID list \texttt{[1, 2, 3, 5, 7]} is passed directly to \texttt{self.model.predict(...)} via the \texttt{classes} argument. Early class filtering prevents non-vehicle candidates from entering Non-Maximum Suppression (NMS) output buffers and eliminates wasted computation in the tracker. Alongside class filtering and the confidence floor discussed in Section~\ref{subsec:bytetrack}, inference applies four fixed detection hyperparameters:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{\texttt{imgsz=640}:} Standard square inference input resolution balancing small-vehicle pixel retention against tensor-core throughput.
+  \item \textbf{\texttt{iou=0.70}:} \textbf{Intersection over Union (IoU)} threshold used during \textbf{Non-Maximum Suppression (NMS)}. Setting the cutoff at $0.70$ removes redundant duplicate boxes around the same object while remaining permissive enough to preserve adjacent vehicles in dense, partially overlapping urban lanes (e.g., tightly clustered motorcycles).
+  \item \textbf{\texttt{max\_det=300}:} Maximum number of retained detections per frame, ensuring heavily congested multi-lane intersections do not suffer premature detection truncation.
+  \item \textbf{\texttt{rect=False}:} Disables minimal rectangular padding per batch so input tensors keep uniform spatial dimensions across stacked frame batches during inference.
+\end{itemize}
+
+\subsection{Multi-Object Tracking via ByteTrack}
+\label{subsec:bytetrack}
+
+Independent per-frame detections cannot distinguish whether two boxes on consecutive frames represent the same physical vehicle or separate arrivals. To prevent duplicate counting and recover vehicle identities across brief visual disruptions, \texttt{VehicleTracker} integrates \textbf{ByteTrack}~\cite{zhang2022bytetrack}, which associates predicted tracklet states with frame detections using a \textbf{two-stage data association} strategy driven by IoU geometry. Linear sum assignment between existing tracklets and candidate boxes is solved via the Jonker--Volgenant algorithm provided by \texttt{lap>=0.5.12}.
+
+At each frame $t$, ByteTrack first propagates existing tracklets forward using a Kalman motion model and then executes two sequential matching passes:
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Stage 1 (High-Confidence Association):} Detections with confidence scores $s \ge \tau_{\mathrm{high}}$ (\texttt{track\_high\_thresh}) are matched against active tracklets using IoU overlap cost ($1 - \mathrm{IoU}$). Any unmatched high-confidence detection meeting \texttt{new\_track\_thresh} spawns a new track ID.
+  \item \textbf{Stage 2 (Low-Confidence Association):} Tracklets left unmatched after Stage~1 are matched against lower-confidence detections falling within $(\tau_{\mathrm{low}}, \tau_{\mathrm{high}})$, where $\tau_{\mathrm{low}} = \max(0.001,\; \text{det\_conf} - 10^{-4})$ (\texttt{track\_low\_thresh}, e.g., $0.0999$ at default \texttt{conf=0.25}). Crucially, low-confidence boxes \emph{cannot} initialize new tracks; they are exploited strictly to extend existing tracklets when a vehicle temporarily fades due to motion blur, low lighting, or partial blocking by a larger vehicle. This mechanism enables effective \textbf{occlusion recovery} and reduces \textbf{ID switch} events and trajectory fragmentation.
+\end{enumerate}
+
+Unmatched tracklets are moved to a lost pool and retained for \texttt{track\_buffer} frames before permanent deletion. Table~\ref{tab:bytetrack_config} lists the configuration parameters governed by \texttt{DEFAULT\_BYTETRACK\_CONFIG} and \texttt{\_new\_tracker()}.
+
+\begin{table}[H]
+  \centering
+  \caption{ByteTrack hyperparameter configuration in \texttt{DEFAULT\_BYTETRACK\_CONFIG}.}
+  \label{tab:bytetrack_config}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Parameter} & \textbf{Value / Formula} & \textbf{Role in \texttt{VehicleTracker}} \\
+    \midrule
+    \texttt{track\_low\_thresh} & $\max(0.001,\text{det\_conf}-10^{-4})$ & Lower score bound for Stage~2 occlusion-recovery detections (baseline \texttt{0.10}; shifted by $-10^{-4}$ so float32 boundary scores pass ByteTrack's strict \texttt{>} check) \\
+    \texttt{track\_high\_thresh} & \texttt{self.conf} & Minimum score for Stage~1 association (baseline \texttt{0.25}; assigned directly in \texttt{\_new\_tracker()} without clamping) \\
+    \texttt{new\_track\_thresh} & \texttt{self.conf} & Minimum score required to spawn a new track ID (matched to \texttt{track\_high\_thresh}) \\
+    \texttt{track\_buffer} & $\max(5, \min(60, \operatorname{round}(\mathrm{FPS} \times 1.2)))$ & Lost-track retention window ($\approx$1.2\,s across sampling rates) \\
+    \texttt{match\_thresh} & \texttt{0.80} & IoU assignment cost threshold for matching \\
+    \texttt{fuse\_score} & \texttt{self.conf >= 0.20} & Fuses IoU cost with detection confidence (\texttt{True} by default; disabled below \texttt{0.20} so valid matches in $[\texttt{conf}, 0.20)$ pass \texttt{match\_thresh=0.80}) \\
+    Assignment solver & Jonker--Volgenant (\texttt{lap>=0.5.12}) & Optimal linear sum assignment for bipartite matching \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Beyond standard ByteTrack defaults, \texttt{VehicleTracker} implements three deliberate engineering decisions that materially affect counting accuracy and stability:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Decoupling \texttt{det\_conf} from \texttt{-{}-conf} (Critical Implementation Detail):}
+  A common misconception is that passing \texttt{-{}-conf} directly alters the detection cutoff sent to YOLO. In fact, inside \texttt{detect\_batch()}, the detector confidence threshold is computed as
+  \begin{equation}
+    \text{det\_conf} = \min(0.10,\; 0.5 \times \texttt{self.conf}).
+    \label{eq:det_conf}
+  \end{equation}
+  For every setting $\texttt{self.conf} \ge 0.20$ (including $0.25$ and $0.40$), YOLO's internal confidence threshold remains pinned at $0.10$; below $0.20$ (e.g., $\texttt{self.conf} = 0.15$), $\text{det\_conf}$ scales down to $0.5 \times \texttt{self.conf}$ (e.g., $0.075$) so Stage~2 always retains a low-confidence recovery band below \texttt{track\_high\_thresh}. Forwarding a higher threshold such as $0.40$ directly into \texttt{self.model.predict(...)} would discard all detections in $[0.10, 0.40)$ before ByteTrack ever inspects them, disabling Stage~2 association and degrading occlusion recovery. Instead, the user-facing \texttt{-{}-conf} parameter controls ByteTrack's track initiation and Stage~1 thresholds directly inside \texttt{\_new\_tracker()}:
+  \begin{equation}
+    \begin{aligned}
+      \text{track\_high\_thresh} &= \text{new\_track\_thresh} = \texttt{self.conf}, \\
+      \text{track\_low\_thresh} &= \max\bigl(0.001,\; \text{det\_conf} - 10^{-4}\bigr).
+    \end{aligned}
+    \label{eq:track_high_thresh}
+  \end{equation}
+  For example, passing \texttt{-{}-conf 0.40} keeps $\text{det\_conf} = 0.10$ (with $\text{track\_low\_thresh} = 0.0999$) for ByteTrack Stage~2 recovery while requiring $s \ge 0.40$ to enter Stage~1 or initialize a new track. Conversely, when $\texttt{self.conf} < 0.20$ (e.g., $0.15$), $\text{det\_conf}$ drops to $0.075$ ($\text{track\_low\_thresh} = 0.0749$) and \texttt{fuse\_score} is disabled (\texttt{self.conf >= 0.20}) so valid IoU matches in $[\texttt{self.conf}, 0.20)$ are not rejected by \texttt{match\_thresh=0.80}; subtracting $10^{-4}$ from \texttt{track\_low\_thresh} guarantees float32 boundary detections pass ByteTrack's strict inequality check.
+
+  \item \textbf{FPS-Adaptive Track Retention (\texttt{track\_buffer}):}
+  Hard-coding a static buffer such as $30$ frames yields inconsistent real-world memory across frame-sampling settings: at $30\,\mathrm{FPS}$, $30$ frames spans $1.0\,\mathrm{s}$, whereas at a subsampled $5\,\mathrm{FPS}$ it stretches to $6.0\,\mathrm{s}$, allowing stale tracklets to hijack unrelated passing vehicles and trigger ID switches. To preserve a stable temporal window regardless of effective frame rate, \texttt{VehicleTracker} computes
+  \begin{equation}
+    \text{track\_buffer} = \max\bigl(5,\; \min\bigl(60,\; \operatorname{round}(\texttt{self.frame\_rate} \times 1.2)\bigr)\bigr).
+    \label{eq:track_buffer}
+  \end{equation}
+  This scales retention to roughly $1.2\,\mathrm{s}$ (e.g., $6$ frames at $5\,\mathrm{FPS}$, $36$ frames at $30\,\mathrm{FPS}$), while clamping at $[5, 60]$ frames protects against brittle single-frame dropouts at very low FPS and unbounded stale memory at very high FPS.
+
+  \item \textbf{Defensive Post-Processing in \texttt{track\_frame()}:}
+  Before passing tracker outputs to the ROI geometry engine, \texttt{track\_frame()} validates every row defensively:
+  \begin{itemize}[leftmargin=1.2em]
+    \item Verifies numerical finiteness via \texttt{np.isfinite(row).all()}, discarding any row corrupted by \texttt{NaN} or \texttt{Inf} values.
+    \item Normalizes pixel coordinates $(x_1, y_1, x_2, y_2)$ into the unit frame domain $[0, 1]$ and clamps boundary overshoot with \texttt{np.clip(...)}.
+    \item Rejects degenerate boxes satisfying $n_{x_2} \le n_{x_1}$ or $n_{y_2} \le n_{y_1}$, preventing downstream polygon-intersection or area calculations from encountering zero-area or inverted rectangles.
+  \end{itemize}
+\end{enumerate}
+
+\subsection{Inference Optimization and GPU Resource Management}
+\label{subsec:inference_opt}
+
+To ensure reliable execution across heterogeneous developer laptops and headless backend servers, \texttt{VehicleTracker} layers automated hardware resolution, environment isolation, precision scaling, and out-of-memory recovery around the Ultralytics runtime.
+
+\paragraph{Device and Weights Resolution.}
+Execution placement is determined by \texttt{resolve\_device("auto" | "cuda" | "cpu")}, selecting CUDA hardware automatically in \texttt{"auto"} mode when a compatible GPU is available and falling back to CPU otherwise, while respecting explicit overrides (\texttt{"cuda"} or \texttt{"cpu"}). Model weights are located via \texttt{resolve\_weights\_path()} following a strict four-step search hierarchy with an automatic download fallback:
+\begin{enumerate}[leftmargin=1.6em]
+  \item Explicit \texttt{weights} argument provided to the constructor or CLI.
+  \item Path declared in the \texttt{TRAFFIC\_YOLO\_WEIGHTS} environment variable.
+  \item Local repository path \texttt{weights/yolov8m.pt}.
+  \item Shared sibling cache at \texttt{../CCTV\_keyframes\_retrieving/outputs/model-cache/yolo/yolov8m.pt}.
+\end{enumerate}
+If none of these four locations yields an existing checkpoint file, Ultralytics downloads \texttt{yolov8m.pt} directly into \texttt{weights/yolov8m.pt}. This order prioritizes explicit reproducibility and local reuse without duplicating multi-megabyte weight files across sibling workspaces.
+
+\paragraph{Runtime Environment Isolation.}
+During initialization (\texttt{\_\_init\_\_()}), the tracker isolates third-party side effects and bounds CPU contention:
+\begin{itemize}[leftmargin=1.4em]
+  \item Redirects \texttt{YOLO\_CONFIG\_DIR} to \texttt{outputs/.ultralytics}, keeping framework configuration self-contained within the project directory rather than writing to user-level system folders.
+  \item Sets \texttt{YOLO\_AUTOINSTALL="false"} to prevent unexpected runtime \texttt{pip} installations in locked or offline environments.
+  \item Executes \texttt{SETTINGS.update(\{"sync": False\})} to disable remote telemetry and cloud synchronization overhead.
+  \item Calls \texttt{torch.set\_num\_threads(2)} (\texttt{core/tracker.py}, line~113) to cap PyTorch intra-op CPU threading, preventing inference jobs from starving concurrent video-decoding, FastAPI backend, or UI workers. Because this explicitly constrains multi-core CPU scaling, it must be documented when interpreting CPU throughput benchmarks (Table~\ref{tab:throughput_benchmark}).
+\end{itemize}
+
+\paragraph{Mixed-Precision Execution and Inference Mode.}
+Forward passes execute inside a \texttt{torch.inference\_mode()} context, eliminating autograd graph bookkeeping and view-tracking overhead beyond \texttt{torch.no\_grad()}. On CUDA devices, \textbf{mixed-precision FP16 inference} is enabled via \texttt{torch.amp.autocast("cuda")} paired with half-precision execution (\texttt{quantize=16} or \texttt{half=True}), accelerating tensor-core matrix operations and reducing VRAM activation footprint. On CPU devices, execution remains in standard FP32 because commodity x86 CPUs typically lack native FP16 throughput acceleration.
+
+\paragraph{CUDA Out-of-Memory (OOM) Fallback and Cleanup.}
+VRAM availability fluctuates dynamically on shared laptops and multi-job queues. To prevent mid-video crashes, \texttt{detect\_batch()} wraps batched predictions inside a \textbf{CUDA out-of-memory (OOM) fallback} implementing progressive \textbf{batch downsizing}: when \texttt{torch.cuda.OutOfMemoryError} is caught, cached allocator blocks are flushed via \texttt{torch.cuda.empty\_cache()}, and the active batch size is halved (\texttt{size = max(1, size // 2)}) until the chunk completes or reaches \texttt{batch=1}. Listing~\ref{lst:oom_fallback} illustrates this adaptive retry logic conceptually.
+
+\begin{lstlisting}[language=Python, caption={Conceptual adaptive batch-downsizing recovery on CUDA OOM in \texttt{detect\_batch()}.}, label={lst:oom_fallback}]
+size = len(frames)
+idx = 0
+while idx < len(frames):
+    chunk = frames[idx : idx + size]
+    try:
+        with torch.inference_mode():
+            results = run_yolo_predict(chunk)  # FP16 autocast on CUDA; FP32 on CPU
+        outputs.extend(results)
+        idx += len(chunk)
+    except torch.cuda.OutOfMemoryError:
+        torch.cuda.empty_cache()
+        if size == 1:
+            raise  # Cannot shrink further; propagate cleanly
+        size = max(1, size // 2)
+\end{lstlisting}
+
+Finally, when a tracking job finishes, \texttt{close()} executes explicit teardown via \texttt{gc.collect()} followed by \texttt{torch.cuda.empty\_cache()}. Releasing Python tensor references and freeing unused CUDA caching-allocator segments prevents cumulative VRAM retention across sequential jobs executed by the FastAPI worker queue.
+
+\subsection{Experimental Evaluation: Hardware Throughput and Confidence Sensitivity}
+\label{subsec:exp_eval}
+
+To quantify hardware acceleration trade-offs and the behavioral impact of ByteTrack's high-confidence threshold on nighttime footage, two controlled experiments are defined using the fixed nighttime clip \texttt{N001-V002.mov} (first $15\,\mathrm{s}$, resized to width $960\,\mathrm{px}$) and a standardized four-vertex normalized ROI polygon. All runs should be executed on an otherwise idle machine under the software and hardware environment recorded below:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Test Machine:} \textit{[TBD: GPU model \& VRAM; CPU model \& core/thread count; system RAM; OS]}.
+  \item \textbf{Software Stack:} \textit{[TBD: Python, PyTorch, CUDA, Ultralytics, and \texttt{lap} versions]}.
+  \item \textbf{Fixed ROI:} \texttt{"0.50354,0.32401;0.10213,0.99805;0.89584,1.0;0.71994,0.33526"}.
+\end{itemize}
+
+Listing~\ref{lst:eval_commands} provides the exact command-line invocations via \texttt{cli.py} for both experiments.
+
+\begin{lstlisting}[language=bash, caption={Reproducible CLI invocations for Experiments 1 and 2 on \texttt{N001-V002.mov}.}, label={lst:eval_commands}]
+# Experiment 1: Hardware Throughput (CUDA FP16 vs. CPU FP32)
+python cli.py --video ../Demo_Data/N001-V002.mov --output outputs/exp1_cuda.mp4 --start 0 --duration 15 --width 960 --conf 0.25 \
+  --roi "0.50354,0.32401;0.10213,0.99805;0.89584,1.0;0.71994,0.33526" --device cuda
+python cli.py --video ../Demo_Data/N001-V002.mov --output outputs/exp1_cpu.mp4 --start 0 --duration 15 --width 960 --conf 0.25 \
+  --roi "0.50354,0.32401;0.10213,0.99805;0.89584,1.0;0.71994,0.33526" --device cpu
+
+# Experiment 2: Confidence Threshold Sensitivity (--conf in {0.15, 0.25, 0.40})
+for c in 0.15 0.25 0.40; do
+  python cli.py --video ../Demo_Data/N001-V002.mov --output "outputs/exp2_conf_${c}.mp4" --start 0 --duration 15 --width 960 --conf "$c" \
+    --roi "0.50354,0.32401;0.10213,0.99805;0.89584,1.0;0.71994,0.33526" --device cuda
+done
+\end{lstlisting}
+
+\subsubsection*{Experiment 1: CUDA FP16 vs.\ CPU FP32 Throughput}
+
+Comparing \texttt{-{}-device cuda} (FP16 mixed precision) against \texttt{-{}-device cpu} (FP32) isolates the runtime speedup delivered by GPU offloading on identical video frames, confidence threshold (\texttt{0.25}), and ROI geometry. Metrics recorded are total elapsed wall-clock processing time (\texttt{elapsed\_sec}), effective throughput (\texttt{processing\_fps}), and speedup factor ($\mathrm{FPS}_{\mathrm{CUDA}} / \mathrm{FPS}_{\mathrm{CPU}}$). Table~\ref{tab:throughput_benchmark} defines the benchmark reporting structure.
+
+\begin{table}[H]
+  \centering
+  \caption{Throughput benchmark comparing CUDA FP16 and CPU FP32 inference on \texttt{N001-V002.mov} (15\,s).}
+  \label{tab:throughput_benchmark}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Execution Mode} & \textbf{Precision} & \textbf{\texttt{elapsed\_sec} (s)} & \textbf{\texttt{processing\_fps}} & \textbf{Speedup vs.\ CPU} \\
+    \midrule
+    CUDA (\texttt{-{}-device cuda}) & FP16 (AMP) & [TBD] & [TBD] & [TBD]$\times$ \\
+    CPU (\texttt{-{}-device cpu})\textsuperscript{a} & FP32 & [TBD] & [TBD] & 1.00$\times$ \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.35em}
+  \begin{minipage}{0.94\linewidth}
+    \footnotesize\textsuperscript{a}\,CPU throughput is intentionally capped at two PyTorch intra-op threads via \texttt{torch.set\_num\_threads(2)} (\texttt{core/tracker.py}, line~113) to avoid starving web backend and video I/O workers. Consequently, the reported CPU figure reflects the isolated application configuration rather than the theoretical maximum of all available physical CPU cores.
+  \end{minipage}
+\end{table}
+
+\noindent\textbf{Performance Interpretation:} \textit{[TBD --- after populating Table~\ref{tab:throughput_benchmark}, summarize the observed GPU speedup factor, note whether inference exceeds real-time frame rate (input clip FPS), and discuss practical latency implications for both interactive single-clip analysis and queued backend jobs.]}
+
+\subsubsection*{Experiment 2: Tracking Threshold Sensitivity (\texttt{-{}-conf} $\in \{0.15, 0.25, 0.40\}$)}
+
+Holding the clip, ROI, and device constant, sweeping \texttt{-{}-conf} across $\{0.15, 0.25, 0.40\}$ quantifies how ByteTrack's track-creation threshold governs unique passed-vehicle counts across all five classes. Per Equations~\eqref{eq:det_conf}--\eqref{eq:track_high_thresh}, YOLOv8m's detection floor stays at $\text{det\_conf} = 0.10$ for \texttt{0.25} and \texttt{0.40} (with \texttt{fuse\_score=True}) and scales down to $\text{det\_conf} = 0.075$ for \texttt{0.15} (with \texttt{fuse\_score=False}), while \texttt{track\_high\_thresh} and \texttt{new\_track\_thresh} track \texttt{-{}-conf} directly. Table~\ref{tab:conf_sensitivity_counts} captures the raw class-level counts backing Figure~\ref{fig:conf_sensitivity}.
+
+\begin{table}[H]
+  \centering
+  \caption{Unique passed vehicle counts across \texttt{-{}-conf} settings on \texttt{N001-V002.mov} (15\,s, fixed ROI).}
+  \label{tab:conf_sensitivity_counts}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}ccccccc@{}}
+    \toprule
+    \textbf{\texttt{-{}-conf}} & \textbf{\texttt{bicycle}} & \textbf{\texttt{car}} & \textbf{\texttt{motorcycle}} & \textbf{\texttt{bus}} & \textbf{\texttt{truck}} & \textbf{\texttt{unique\_total}} \\
+    \midrule
+    0.15 & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] \\
+    0.25 & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] \\
+    0.40 & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] & [TBD] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{6.2cm}{Insert grouped bar chart or stacked class-breakdown plot comparing \texttt{unique\_total} and per-class counts (\texttt{bicycle}, \texttt{car}, \texttt{motorcycle}, \texttt{bus}, \texttt{truck}) for \texttt{-{}-conf} $\in \{0.15, 0.25, 0.40\}$ on \texttt{N001-V002.mov} (15\,s, fixed ROI).}
+  \caption{Sensitivity of unique passed vehicle counts across confidence thresholds (0.15, 0.25, and 0.40) on nighttime CCTV footage.}
+  \label{fig:conf_sensitivity}
+\end{figure}
+
+\noindent\textbf{Precision--Recall Trade-Off Analysis:}
+Varying \texttt{-{}-conf} directly navigates the \textbf{precision--recall trade-off} of track initialization under low-light surveillance conditions:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{High threshold (\texttt{-{}-conf 0.40}, precision-favored):} Requiring higher confidence before spawning a new track suppresses spurious detections caused by specular headlight glare and reflections on asphalt. However, distant or dim two-wheelers---especially motorcycles whose compact silhouettes yield lower peak detection scores---are more likely to fall below \texttt{0.40} and fail to initiate a track, generally risking systematic under-counting (lower recall).
+  \item \textbf{Low threshold (\texttt{-{}-conf 0.15}, recall-favored):} Faint, partially occluded, or motion-blurred vehicles initialize tracks earlier and remain counted, but lowering \texttt{new\_track\_thresh} to \texttt{0.15} increases sensitivity to headlamp blooms, brake-light halos, shadows, and transient noise bursts, raising the risk of false-positive tracks (lower precision) and inflated \texttt{unique\_total} counts.
+  \item \textbf{Default operating point (\texttt{-{}-conf 0.25}):} Serves as the nominal compromise between suppressing glare-induced false tracks and retaining small-vehicle recall. Because raw count totals alone cannot distinguish missed vehicles from false positives or ID-switch double-counts, the final measured counts in Table~\ref{tab:conf_sensitivity_counts} should be paired with manual visual inspection of the rendered overlay video to verify which setting best matches ground truth on \texttt{N001-V002.mov}.
+\end{itemize}

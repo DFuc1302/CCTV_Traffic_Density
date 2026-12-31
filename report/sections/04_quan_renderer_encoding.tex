@@ -1,0 +1,98 @@
+% !TEX root = ../main.tex
+% Owner: Quan -- Target: ~5 pages
+% Source files: core/renderer.py, core/pipeline.py (lines 282-340), tests/test_renderer_and_pipeline.py
+
+\section{Video Overlay Rendering, H.264 Encoding, and Empirical Output Analysis}
+\label{sec:renderer}
+
+\subsection{Alpha-Composited Frame Visualization and Visual Hierarchy}
+\label{sec:renderer:vis}
+% TODO (Quan): Explain no-upscaling clamp w = min(target_width, image.width) and
+% even-dimension enforcement (w // 2 * 2, h // 2 * 2) for yuv420p compatibility,
+% RGBA alpha compositing via Pillow, proportional scaling (clamp(w / 960, 0.75, 1.35)),
+% @lru_cache font loading, and back-to-front draw order sorted by (in_roi, confidence).
+Each processed frame is annotated by \texttt{render\_frame()} in \texttt{core/renderer.py}. Output dimensions are rounded to even integers to satisfy \texttt{yuv420p} chroma subsampling constraints, and vector overlays are composited on a transparent RGBA layer before flattening back to RGB via \texttt{Image.alpha\_composite}.
+
+To maintain clear visual hierarchy, out-of-ROI detections are drawn first with muted borders and class-only tags (suppressible via \texttt{show\_outside=False}), whereas in-ROI vehicles are rendered on top with thicker outlines, a bottom-center anchor dot, and \texttt{Class \#TrackID} tags. Fig.~\ref{fig:annotated_frame} illustrates a representative peak-density output frame from \texttt{N001-V002.mov}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/preview_n001_v002.jpg}
+  \caption{Annotated peak-density output frame from \texttt{N001-V002.mov} highlighting the ROI overlay, five-class color-coded bounding boxes, bottom-center anchor dots, and live HUD.}
+  \label{fig:annotated_frame}
+\end{figure}
+
+\subsection{On-Frame Heads-Up Display (HUD) Design}
+\label{sec:renderer:hud}
+% TODO (Quan): Explain the top-left HUD layout (ROI Density %, MM:SS.s clock,
+% dynamic density progress bar, 5-class In ROI / Passed table, TOTAL footer).
+Table~\ref{tab:visual_scheme} documents the high-contrast RGB palette (\texttt{CLASS\_COLORS\_RGB}) and three-tier congestion severity thresholds (\texttt{\_density\_color()}) rendered on the HUD.
+
+\begin{table}[H]
+  \centering
+  \caption{Visual encoding scheme (RGB colors, labels, and HUD severity thresholds).}
+  \label{tab:visual_scheme}
+  \begin{tabularx}{\linewidth}{@{}lllX@{}}
+    \toprule
+    \textbf{Element} & \textbf{RGB Value} & \textbf{Threshold / Class} & \textbf{Visual Meaning} \\
+    \midrule
+    Motorcycle box & \texttt{(255, 193, 7)}   & \texttt{motorcycle} & Amber highlight \\
+    Car box        & \texttt{(41, 182, 246)}  & \texttt{car}        & Sky blue highlight \\
+    Truck box      & \texttt{(255, 82, 82)}   & \texttt{truck}      & Coral red highlight \\
+    Bus box        & \texttt{(206, 147, 216)} & \texttt{bus}        & Lavender highlight \\
+    Bicycle box    & \texttt{(102, 187, 106)} & \texttt{bicycle}    & Green highlight \\
+    HUD Light      & \texttt{(46, 213, 115)}  & Occupancy $< 20\%$  & Low traffic load \\
+    HUD Moderate   & \texttt{(255, 193, 7)}   & $20\% \le \text{Occ} < 45\%$ & Moderate density \\
+    HUD Heavy      & \texttt{(255, 82, 82)}   & Occupancy $\ge 45\%$ & Heavy congestion \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Browser-Ready H.264 Encoding and Analytics Output Schema}
+\label{sec:renderer:encoding}
+% TODO (Quan): Explain libx264, yuv420p, preset="veryfast", crf="23",
+% movflags="+faststart" (moov atom relocation for immediate HTML5 seeking),
+% relative PTS rebasing (pts - first_pts), and the full summary.json schema.
+In \texttt{core/pipeline.py}, PyAV encodes annotated RGB frames into MP4 using \texttt{libx264} \cite{ffmpeg_h264} with pixel format \texttt{yuv420p}, \texttt{preset=veryfast}, and Constant Rate Factor \texttt{crf=23}. Setting \texttt{movflags=+faststart} relocates the MP4 \texttt{moov} atom to the beginning of the file so HTML5 browsers can start playback and seek immediately over HTTP byte-range requests. When clipping from \texttt{start\_sec > 0}, output timestamps are rebased relative to \texttt{first\_pts} so embedded playback begins cleanly at \texttt{00:00.0}.
+\newline
+\noindent [TODO: Summarize the JSON fields written by \texttt{process\_video()} and \texttt{TrafficCounter.summary()} into \texttt{summary.json}.]
+
+\subsection{Multi-Clip Empirical Analysis and Encoding Trade-offs}
+\label{sec:renderer:exp}
+% TODO (Quan): Run at least 2 additional clips from Demo_Data (e.g., N001-V001.mov
+% and N002-V001.mov) and populate the [TODO] cells in Tables 4.2 and 4.3 with real runs.
+% For Table 4.3 (640/960/1280 px), verify source clip width >= 1280 px (render_frame does
+% not upscale) and use the shared ROI string on an idle machine for clean FPS measurements.
+Table~\ref{tab:multiclip_summary} contrasts traffic density and vehicle-class distributions across three CCTV clips, including the 30-second nighttime baseline run on \texttt{N001-V002.mov}.
+
+\begin{table}[H]
+  \centering
+  \caption{Comparative \texttt{summary.json} metrics across three evaluated CCTV clips.}
+  \label{tab:multiclip_summary}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Clip} & \textbf{Frames} & \textbf{Mean Occ.} & \textbf{Peak Occ.} & \textbf{Peak In ROI} & \textbf{Passed} & \textbf{MC/Car/Trk/Bus/Bic} \\
+    \midrule
+    \texttt{N001-V002.mov} (30 s, CUDA) & 751 & 25.67\% & 56.60\% & 14 & 172 & 85 / 56 / 31 / 0 / 0 \\
+    \texttt{N001-V001.mov} ([TODO]) & [TODO] & [TODO] & [TODO] & [TODO] & [TODO] & [TODO] \\
+    \texttt{N002-V001.mov} ([TODO]) & [TODO] & [TODO] & [TODO] & [TODO] & [TODO] & [TODO] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Output MP4 file size and processing throughput across output widths (640 px, 960 px, and 1280 px) on a 15 s clip.}
+  \label{tab:width_tradeoff}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Output Width} & \textbf{File Size (MB)} & \textbf{Elapsed (s)} & \textbf{Throughput (FPS)} \\
+    \midrule
+    640 px (Lightweight)  & [TODO] & [TODO] & [TODO] \\
+    960 px (Compact HD)   & [TODO] & [TODO] & [TODO] \\
+    1280 px (720p)        & [TODO] & [TODO] & [TODO] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent [TODO: Discuss visual readability of HUD typography and bounding-box tags across 640 px, 960 px, and 1280 px exports, and interpret traffic pattern differences across the three clips.]

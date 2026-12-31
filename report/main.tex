@@ -1,0 +1,160 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage[
+  colorlinks=true,
+  linkcolor=navyaccent,
+  citecolor=navyaccent,
+  urlcolor=navyaccent,
+  pdftitle={CCTV Traffic Density: Interactive ROI Calibration, Five-Class Vehicle Tracking, and Embedded MP4 Analytics Console},
+  pdfauthor={Dam Thien Phuc, Nam, Nguyen, Quan, Andre, Khuong}
+]{hyperref}
+
+\definecolor{navyaccent}{RGB}{15,48,87}
+\definecolor{codebg}{RGB}{246,248,250}
+\definecolor{framegray}{RGB}{190,198,208}
+
+\onehalfspacing
+\setlength{\headheight}{14pt}
+\setlength{\parskip}{0.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{gray}{CCTV Traffic Density --- Technical Project Report}}
+\fancyhead[R]{\small\textcolor{gray}{VGU}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{framegray},
+  breaklines=true,
+  columns=fullflexible
+}
+
+\newcommand{\placeholderfig}[2]{%
+  \fbox{%
+    \begin{minipage}[c][#1][c]{0.94\linewidth}
+      \centering
+      \textcolor{gray}{\small\textbf{[PLACEHOLDER FIGURE]}\\#2}
+    \end{minipage}%
+  }%
+}
+
+\begin{document}
+
+% -------------------------------------------------------------------------
+% TITLE PAGE
+% -------------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{1.0cm}
+  {\Large\bfseries VIETNAMESE-GERMAN UNIVERSITY (VGU)\par}
+  \vspace{0.3cm}
+  {\large Faculty of Engineering --- Computer Science Program\par}
+  \vspace{0.2cm}
+  {\normalsize [Course Code \& Course Title]\par}
+
+  \vspace{1.8cm}
+  \rule{\linewidth}{1.2pt}\par
+  \vspace{0.5cm}
+  {\LARGE\bfseries CCTV Traffic Density: Interactive ROI Calibration, Five-Class Vehicle Tracking, and Embedded MP4 Analytics Console\par}
+  \vspace{0.5cm}
+  \rule{\linewidth}{1.2pt}\par
+
+  \vspace{1.4cm}
+  {\large\bfseries Team Members\par}
+  \vspace{0.4cm}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Member} & \textbf{Student ID} & \textbf{Primary Role} \\
+    \midrule
+    Dam Thien Phuc (Lead) & [Student ID] & System Architecture, Pipeline \& CLI \\
+    Nam                   & [Student ID] & Detection \& Multi-Object Tracking \\
+    Nguyen                & [Student ID] & ROI Geometry, Occupancy Math \& Counter \\
+    Quan                  & [Student ID] & Overlay Rendering, H.264 \& Output Analysis \\
+    Andre                 & [Student ID] & FastAPI Backend, Job Queue \& Security \\
+    Khuong                & [Student ID] & Operations Console UI \& Automated QA \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{1.3cm}
+  {\normalsize\textbf{Instructor:} [Instructor Name]\par}
+  \vspace{0.4cm}
+  {\normalsize\textbf{Repository:} \url{https://github.com/DFuc1302/CCTV_Traffic_Density}\par}
+  {\normalsize\textbf{HD Demo Video:} \url{https://vimolabs.net/xem/954ae79c-cce5-43dd-88e4-9d036061d263}\par}
+
+  \vfill
+  {\large Submission Date: January 11, 2027\par}
+\end{titlepage}
+
+% -------------------------------------------------------------------------
+% FRONT MATTER
+% -------------------------------------------------------------------------
+\pagenumbering{roman}
+\input{sections/00_abstract}
+\newpage
+\tableofcontents
+\newpage
+\listoffigures
+\vspace{0.8cm}
+\listoftables
+\newpage
+
+% -------------------------------------------------------------------------
+% MAIN REPORT BODY
+% -------------------------------------------------------------------------
+\pagenumbering{arabic}
+\input{sections/01_phuc_intro_architecture}
+\newpage
+\input{sections/02_nam_detection_tracking}
+\newpage
+\input{sections/03_nguyen_roi_math_counter}
+\newpage
+\input{sections/04_quan_renderer_encoding}
+\newpage
+
+\section{Web Application Architecture, Operations Console, and Security}
+\label{sec:webapp}
+\input{sections/05_1_andre_backend_security}
+\input{sections/05_2_khuong_frontend_qa}
+\newpage
+
+\input{sections/07_phuc_discussion_conclusion}
+\newpage
+
+% -------------------------------------------------------------------------
+% REFERENCES (IEEE)
+% -------------------------------------------------------------------------
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\newpage
+
+% -------------------------------------------------------------------------
+% APPENDIX
+% -------------------------------------------------------------------------
+\appendix
+\input{sections/appendix_a_contributions}
+
+\end{document}

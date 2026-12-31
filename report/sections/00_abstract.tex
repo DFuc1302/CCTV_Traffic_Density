@@ -1,0 +1,11 @@
+% !TEX root = ../main.tex
+% Owner: Dam Thien Phuc (Team Lead) -- Target: 150-200 words (finalize last)
+
+\begin{abstract}
+Conventional roadside closed-circuit television (CCTV) recordings contain rich visual traffic information yet provide no structured quantitative measurements of lane-level congestion or vehicle composition. This report presents \textit{CCTV Traffic Density}, a local-first, single-pass video analytics application that transforms raw traffic clips and user-calibrated Region of Interest (ROI) polygons into browser-ready H.264 MP4 videos embedded with bounding boxes, tracking identifiers, and live occupancy heads-up displays (HUDs), accompanied by structured JSON telemetry reports.
+
+The system integrates five-class vehicle detection using YOLOv8m with two-stage ByteTrack association across motorcycles, cars, trucks, buses, and bicycles. To prevent overlap-induced double-counting above 100\%, occupancy is formulated via a bounded rasterized union mask evaluated alongside a bottom-center road-contact anchor and confidence-weighted majority-vote label stabilization. A hardened FastAPI backend exposes 11 REST API routes with a single-worker GPU queue, strict Content Security Policy (CSP) headers delivered via pure ASGI middleware to preserve HTTP 206 byte-range seeking, and a zero-dependency Swiss Technical Bento Operations Console.
+
+Evaluated on a 30-second nighttime intersection clip (\texttt{N001-V002.mov}, 751 frames, CUDA), the pipeline measured 25.67\% mean ROI occupancy, 56.60\% peak occupancy, and 172 unique vehicles passing through the lane polygon (85 motorcycles, 56 cars, and 31 trucks), while all 72 automated Python and Node.js tests passed.
+% TODO (Phuc): Finalize numbers after all team experiments (Sections 2-6) are completed.
+\end{abstract}

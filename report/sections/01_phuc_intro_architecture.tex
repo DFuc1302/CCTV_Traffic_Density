@@ -1,0 +1,91 @@
+% !TEX root = ../main.tex
+% Owner: Dam Thien Phuc (Team Lead) -- Target: ~3-3.5 pages
+% Source files: core/pipeline.py, cli.py, requirements.txt, scripts/Setup-Windows.ps1, scripts/Start-App.ps1, Open-TrafficDemo.cmd
+
+\section{Introduction and System Architecture}
+\label{sec:intro}
+
+\subsection{Problem Statement and Motivation}
+\label{sec:intro:problem}
+% TODO (Phuc): Explain why raw CCTV traffic footage lacks structured quantitative
+% metrics (occupancy percentage, per-class counts) and motivate a lightweight,
+% local-first tool that lets operators calibrate lane-specific ROI polygons.
+[TODO: Write 2--3 academic paragraphs introducing roadside CCTV monitoring challenges, vehicle heterogeneity (especially motorcycles mixed with cars and trucks), and the need for interactive ROI calibration.]
+
+\subsection{Project Objectives and Scope}
+\label{sec:intro:objectives}
+% TODO (Phuc): Summarize the 4 core goals and explicitly separate in-scope
+% offline single-clip processing from out-of-scope features (live RTSP, km/h speed).
+The primary engineering objectives of \textit{CCTV Traffic Density} are:
+\begin{enumerate}[leftmargin=1.5em]
+  \item Provide interactive, resolution-independent ROI polygon calibration on reference frames.
+  \item Detect and track five road vehicle classes (\texttt{motorcycle}, \texttt{car}, \texttt{truck}, \texttt{bus}, and \texttt{bicycle}) reliably under nighttime CCTV conditions.
+  \item Measure overlap-safe union-area ROI occupancy and stabilize per-track class counts against transient label flicker.
+  \item Export browser-ready embedded H.264 MP4 videos and structured \texttt{summary.json} reports through both a local Web Operations Console and a command-line interface (CLI).
+\end{enumerate}
+[TODO: Add a short paragraph specifying project scope and assumptions (offline single-file processing, read-only \texttt{Demo\_Data} catalog, single local GPU/CPU execution).]
+
+\subsection{High-Level System Architecture}
+\label{sec:intro:arch}
+% TODO (Phuc): Describe the four-layer architecture (static/, app/, core/, storage)
+% and explain how both the Web UI and cli.py invoke the shared process_video() core.
+[TODO: Explain the Presentation Layer (\texttt{static/}), API and Orchestration Layer (\texttt{app/}), Computer Vision Core (\texttt{core/}), and Storage Layer (\texttt{Demo\_Data/} read-only plus \texttt{outputs/}).]
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{5.2cm}{Export a clean four-layer architecture diagram: Web Operations Console (\texttt{static/}) $\leftrightarrow$ FastAPI + Security + JobManager (\texttt{app/}) $\leftrightarrow$ CV Core (\texttt{core/}) $\leftrightarrow$ Storage (\texttt{Demo\_Data/} \& \texttt{outputs/}), plus \texttt{cli.py} entry point.}
+  \caption{Four-layer system architecture of CCTV Traffic Density showing shared core pipeline invocation from both the Web Operations Console and CLI.}
+  \label{fig:system_architecture}
+\end{figure}
+
+\subsection{Single-Pass Streaming Video Pipeline}
+\label{sec:intro:pipeline}
+% TODO (Phuc): Walk through core/pipeline.py: probe_video(), _iter_video_frames()
+% (PTS normalization, start_sec/duration_sec/target_fps sampling), batch_size=4
+% flushing, detect_batch -> track_frame -> counter.update -> render_frame -> libx264,
+% atomic .tmp.mp4 replacement, cancel_event/CancelledError, and two-tier
+% extract_frame_jpeg() (OpenCV fast seek + PyAV corrupt-packet fallback).
+As depicted in Fig.~\ref{fig:single_pass_pipeline}, the central orchestration function \texttt{process\_video()} in \texttt{core/pipeline.py} executes decoding, inference, tracking, counting, rendering, and H.264 muxing within a single streaming pass.
+
+\begin{figure}[H]
+  \centering
+  \placeholderfig{4.2cm}{Export a flowchart showing: \texttt{probe\_video} $\rightarrow$ \texttt{\_iter\_video\_frames} $\rightarrow$ Batch Buffer (\texttt{size=4}) $\rightarrow$ \texttt{detect\_batch} $\rightarrow$ \texttt{track\_frame} $\rightarrow$ \texttt{counter.update} $\rightarrow$ \texttt{render\_frame} $\rightarrow$ \texttt{libx264} (\texttt{.tmp.mp4}) $\rightarrow$ Atomic Rename.}
+  \caption{End-to-end single-pass video processing flow from frame decoding to atomic H.264 MP4 export.}
+  \label{fig:single_pass_pipeline}
+\end{figure}
+
+\noindent [TODO: Discuss atomic output replacement via \texttt{.tmp.mp4}, cooperative cancellation through \texttt{cancel\_event} (\texttt{CancelledError}), and why \texttt{extract\_frame\_jpeg()} uses OpenCV seeking first before falling back to PyAV demuxing that skips \texttt{InvalidDataError} packets.]
+
+\subsection{Deployment and Reproducibility}
+\label{sec:intro:deploy}
+% TODO (Phuc): Document Python 3.11+ (record exact python --version), PyTorch CUDA 12.6 vs CPU-only,
+% Ultralytics, lap>=0.5.12, PyAV, OpenCV headless, Pillow, FastAPI, Setup-Windows.ps1,
+% Start-App.ps1 (OPENBLAS/OMP_NUM_THREADS=2, --workers 1), Open-TrafficDemo.cmd, and cli.py.
+Table~\ref{tab:cli_args} summarizes the standalone arguments exposed by \texttt{cli.py} for reproducible batch experiments.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of command-line interface (\texttt{cli.py}) arguments and default configuration parameters.}
+  \label{tab:cli_args}
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    \textbf{Argument} & \textbf{Default} & \textbf{Description} \\
+    \midrule
+    \texttt{--video}        & Required     & Input CCTV video file path. \\
+    \texttt{--output}       & Required     & Output embedded H.264 MP4 file path. \\
+    \texttt{--summary}      & \texttt{<output>.json} & Structured JSON analytics report path. \\
+    \texttt{--roi}          & Full frame   & Normalized polygon string (\texttt{x1,y1;x2,y2;...} in $[0,1]$). \\
+    \texttt{--roi-file}     & \texttt{None} & JSON file containing polygon vertices. \\
+    \texttt{--weights}      & Auto-resolve & Optional path to YOLOv8 \texttt{.pt} weights file. \\
+    \texttt{--device}       & \texttt{auto} & Inference device (\texttt{auto}, \texttt{cuda}, or \texttt{cpu}). \\
+    \texttt{--conf}         & \texttt{0.25} & Confidence threshold for tracking initialization. \\
+    \texttt{--start}        & \texttt{0.0}  & Clip start timestamp in seconds. \\
+    \texttt{--duration}     & Full video   & Processing duration in seconds. \\
+    \texttt{--fps}          & Native FPS   & Optional target sampling FPS (e.g., 5 or 10 FPS). \\
+    \texttt{--width}        & \texttt{960}  & Even integer output video width in pixels. \\
+    \texttt{--hide-outside} & \texttt{False} & Suppress bounding boxes outside the ROI polygon. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\noindent [TODO: Insert a brief terminal screenshot/output snippet from one actual \texttt{cli.py} run on \texttt{N001-V002.mov} to demonstrate reproducibility.]

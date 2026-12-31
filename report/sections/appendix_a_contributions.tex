@@ -1,0 +1,30 @@
+% !TEX root = ../main.tex
+% Owner: All 6 members (coordinated by Dam Thien Phuc)
+
+\section{Author Contributions and AI Tool Disclosure}
+\label{app:contributions}
+
+Table~\ref{tab:contributions} documents each team member's verification, experimental, documentation, and presentation responsibilities for this project.
+
+\begin{table}[H]
+  \centering
+  \caption{Individual contribution matrix across all six team members.}
+  \label{tab:contributions}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}llXX@{}}
+    \toprule
+    \textbf{Member} & \textbf{Report Sections} & \textbf{Code Inspection \& Experiments} & \textbf{Slides} \\
+    \midrule
+    Dam Thien Phuc (Lead) & Abstract, Sec. 1, Sec. 7, App. A & \texttt{core/pipeline.py}, \texttt{cli.py}, \texttt{requirements.txt}, scripts, end-to-end integration & Slides 1--2, 13 \\
+    Nam    & Sec. 2      & \texttt{core/tracker.py}, GPU vs. CPU benchmark, \texttt{conf} sweep & Slides 3--4 \\
+    Nguyen & Sec. 3      & \texttt{core/roi.py}, union-area proofs, \texttt{mask\_width} benchmark, \texttt{test\_roi\_and\_counter.py} & Slides 5--6 \\
+    Quan   & Sec. 4      & \texttt{core/renderer.py}, H.264 export, multi-clip \& width analysis & Slides 7--8 \\
+    Andre  & Sec. 5.1    & \texttt{app/*.py}, \texttt{test\_api.py}, CSP/HTTP 206/403/409 verification & Slides 9--10 \\
+    Khuong & Sec. 5.2, 6 & \texttt{static/*}, 72-test QA suite, live browser verification & Slides 11--12 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{AI-Assisted Development Disclosure.}
+In accordance with course instructor approval and academic transparency standards at Vietnamese-German University (VGU), the team discloses that the baseline software artifact (\texttt{CCTV\_Traffic\_Density}) was developed with AI-assisted coding (vibe coding). All six team members independently installed and executed the software, inspected their assigned source modules, performed the empirical benchmarks and automated/manual verification checks reported herein, and authored their respective report sections directly from the shared technical outline.
+% TODO (All): Verify and adjust wording if the course syllabus requires a specific disclosure template or tool version listing.
